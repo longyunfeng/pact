@@ -57,7 +57,7 @@ class Harness:
         self.url = ""
 
     async def __aenter__(self) -> "Harness":
-        self.server = await start(self.relay, "127.0.0.1", 0)
+        self.server = await start(self.relay, "127.0.0.1", 0, sweep=False)
         port = self.server.sockets[0].getsockname()[1]
         self.url = f"ws://127.0.0.1:{port}"
         return self
@@ -234,3 +234,129 @@ def test_export_matches_spec_layout(tmp_path: Path) -> None:
     assert logs[0].name.endswith("-request_action.json")
     assert (root / "contracts").is_dir()
     relay.store.close()
+
+
+# ----------------------------------------------------------------------
+# 会话状态机：TTL、清理收口、升级到期
+# ----------------------------------------------------------------------
+def test_session_past_ttl_moves_to_closing(tmp_path: Path) -> None:
+    relay = make_relay(tmp_path)  # 示例会话 expires_at 已过期，state 为 running
+    session = relay.store.session(SESSION_ID)
+    for item in session["cleanup"]:  # 留一条未清理，才停在 closing
+        item["done"] = False
+    relay.store.put_session(session)
+
+    moved = run(relay.sweep())
+    assert moved["closing"] == [SESSION_ID]
+    assert moved["closed"] == []
+    assert relay.store.session_state(SESSION_ID) == "closing"
+
+
+def test_session_with_cleanup_done_closes_in_same_sweep(tmp_path: Path) -> None:
+    relay = make_relay(tmp_path)  # 示例会话的 cleanup 已全部完成
+    moved = run(relay.sweep())
+    assert moved["closing"] == [SESSION_ID]
+    assert moved["closed"] == [SESSION_ID]
+    assert relay.store.session_state(SESSION_ID) == "closed"
+
+
+def test_rollback_after_ttl_is_accepted_and_closes_session(tmp_path: Path) -> None:
+    relay = make_relay(tmp_path)
+    session = relay.store.session(SESSION_ID)
+    session["state"] = "closing"
+    for item in session["cleanup"]:
+        item["done"] = False
+    relay.store.put_session(session)
+
+    alice = auth.issue_token(relay.store, "feishu:ou_alice", "bot:alice-backend")
+    rollback = dict(messages()[1])  # m02：alice 的 action_done
+    rollback["id"] = "m02-rollback"
+    rollback["created_at"] = "2026-12-02T18:50:00+08:00"  # 超过会话 expires_at
+    rollback["action"] = {
+        "name": "uat.trigger.drop",
+        "target": {"env": "uat-west/orders", "account": "app900/1000001"},
+        "params": {"cleanup_id": "trg-pmx-attempt-1to2"},
+    }
+
+    async def scenario() -> None:
+        async with Harness(relay) as h:
+            ws = await h.client(alice)
+            await ws.send(json.dumps({"op": "send", "message": rollback}, ensure_ascii=False))
+            reply = json.loads(await ws.recv())
+            assert reply["accepted"] is True, reply["reasons"]
+            await ws.close()
+
+    run(scenario())
+    # 回滚通过后，对应的临时改动被标记完成
+    assert "trg-pmx-attempt-1to2" not in relay.store.pending_cleanup(SESSION_ID)
+
+    # 还剩一条未清理，会话不能收口
+    assert run(relay.sweep())["closed"] == []
+    assert relay.store.session_state(SESSION_ID) == "closing"
+
+    relay.store.mark_cleanup_done(SESSION_ID, "trg-stripe-third-order-id")
+    assert run(relay.sweep())["closed"] == [SESSION_ID]
+    assert relay.store.session_state(SESSION_ID) == "closed"
+    summary = relay.store.session_summary(SESSION_ID)
+    assert summary["message_count"] == 1
+    assert summary["cleanup_pending"] == []
+
+
+def test_escalation_past_deadline_is_marked_expired(tmp_path: Path) -> None:
+    relay = make_relay(tmp_path)
+    relay.store.open_escalation(
+        "esc-1", SESSION_ID, "bot:bob-qa", "2026-12-01T00:00:00+08:00"
+    )
+    moved = run(relay.sweep())
+    assert moved["expired"] == ["esc-1"]
+    assert relay.store.escalations("expired")[0]["msg_id"] == "esc-1"
+
+
+def test_escalation_without_deadline_is_never_expired(tmp_path: Path) -> None:
+    relay = make_relay(tmp_path)
+    relay.store.open_escalation("esc-2", SESSION_ID, "bot:bob-qa", None)
+    assert run(relay.sweep())["expired"] == []
+    assert relay.store.escalations("open")[0]["msg_id"] == "esc-2"
+
+
+def test_oversize_message_is_rejected(tmp_path: Path) -> None:
+    relay = make_relay(tmp_path)
+    bob = auth.issue_token(relay.store, "feishu:ou_bob", "bot:bob-qa")
+    big = dict(messages()[0])
+    big["id"] = "big-1"
+    big["text"] = "x" * (256 * 1024 + 10)
+
+    async def scenario() -> None:
+        async with Harness(relay) as h:
+            ws = await h.client(bob)
+            await ws.send(json.dumps({"op": "send", "message": big}, ensure_ascii=False))
+            reply = json.loads(await ws.recv())
+            assert reply["accepted"] is False
+            assert any("超过上限" in r for r in reply["reasons"])
+            await ws.close()
+
+    run(scenario())
+
+
+def test_feishu_signature_is_stable() -> None:
+    import base64
+    import hashlib
+    import hmac
+
+    from pact_relay.notify import feishu_sign
+
+    secret, timestamp = "test-secret", "1700000000"
+    expected = base64.b64encode(
+        hmac.new(f"{timestamp}\n{secret}".encode(), b"", hashlib.sha256).digest()
+    ).decode()
+    assert feishu_sign(secret, timestamp) == expected
+
+
+def test_notice_payload_shape() -> None:
+    from pact_relay.notify import build_text_payload
+
+    generic = build_text_payload("标题", "正文", "json", None)
+    assert generic["event"] == "pact.notice"
+    feishu = build_text_payload("标题", "正文", "feishu", "s")
+    assert feishu["msg_type"] == "text"
+    assert feishu["sign"] and feishu["timestamp"]

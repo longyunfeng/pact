@@ -74,6 +74,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         webhook_url=args.webhook,
         webhook_format=args.webhook_format,
         webhook_secret=args.webhook_secret,
+        sweep_interval=args.sweep_interval,
     )
 
     async def main() -> None:
@@ -128,6 +129,31 @@ def cmd_trust(args: argparse.Namespace) -> int:
     records = store.trust_records(args.principal)
     store.close()
     print(json.dumps({"records": records}, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_list_tokens(args: argparse.Namespace) -> int:
+    store = open_store(args)
+    rows = store.tokens()
+    store.close()
+    if not rows:
+        print("还没有签发过令牌")
+        return 0
+    for row in rows:
+        state = "已吊销" if row["revoked"] else "有效"
+        print(
+            f"{state}  {row['token_hash'][:12]}…  "
+            f"principal={row['principal']}  agent={row['agent'] or '(纯主人)'}  "
+            f"note={row['note'] or '-'}  签发于 {row['created_at']}"
+        )
+    return 0
+
+
+def cmd_escalations(args: argparse.Namespace) -> int:
+    store = open_store(args)
+    rows = store.escalations(args.state)
+    store.close()
+    print(json.dumps(rows, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -268,6 +294,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--webhook", default=None, help="escalate 通知地址")
     serve.add_argument("--webhook-format", choices=["json", "feishu"], default="json")
     serve.add_argument("--webhook-secret", default=None, help="飞书机器人加签密钥")
+    serve.add_argument(
+        "--sweep-interval", type=float, default=10.0, help="扫描会话 TTL 与升级到期的间隔（秒）"
+    )
     serve.add_argument("--log-level", default="info")
     serve.set_defaults(func=cmd_serve)
 
@@ -287,6 +316,11 @@ def build_parser() -> argparse.ArgumentParser:
     trust_set.add_argument("--class", dest="klass", required=True)
     trust_set.add_argument("--level", required=True, choices=["L0", "L1", "L2", "L3"])
     trust_set.set_defaults(func=cmd_trust_set)
+    list_tokens = admin_sub.add_parser("list-tokens", help="列出已签发的令牌（只显示哈希前缀）")
+    list_tokens.set_defaults(func=cmd_list_tokens)
+    escalations = admin_sub.add_parser("escalations", help="看待决与已过期的升级")
+    escalations.add_argument("--state", default=None, choices=["open", "expired", "decided"])
+    escalations.set_defaults(func=cmd_escalations)
 
     register = sub.add_parser("register", help="登记名片 / 授权书 / 会话 / 信任记录")
     register.add_argument("kind", choices=["card", "mandate", "session", "trust"])

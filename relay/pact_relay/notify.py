@@ -1,7 +1,6 @@
-"""升级通知：把 escalate 推到 webhook，支持通用 JSON 与飞书自定义机器人。
+"""通知：把升级、超时、会话关闭推到 webhook，支持通用 JSON 与飞书自定义机器人。
 
-通知失败只记日志，不影响消息本身的投递——升级消息已经存档并送达对端，
-通知只是提醒主人。
+通知失败只记日志，不影响消息投递与状态流转——通知是提醒，不是链路的一部分。
 """
 
 from __future__ import annotations
@@ -26,7 +25,17 @@ def feishu_sign(secret: str, timestamp: str) -> str:
     return base64.b64encode(digest).decode("utf-8")
 
 
+def _feishu_payload(text: str, secret: str | None) -> dict[str, Any]:
+    payload: dict[str, Any] = {"msg_type": "text", "content": {"text": text}}
+    if secret:
+        timestamp = str(int(time.time()))
+        payload["timestamp"] = timestamp
+        payload["sign"] = feishu_sign(secret, timestamp)
+    return payload
+
+
 def build_payload(msg: dict[str, Any], fmt: str, secret: str | None) -> dict[str, Any]:
+    """升级通知。"""
     options = "、".join(o.get("label", "?") for o in msg.get("options", [])) or "（未给选项）"
     text = (
         f"Pact 升级待决\n"
@@ -39,13 +48,16 @@ def build_payload(msg: dict[str, Any], fmt: str, secret: str | None) -> dict[str
         f"消息：{msg.get('id')}"
     )
     if fmt == "feishu":
-        payload: dict[str, Any] = {"msg_type": "text", "content": {"text": text}}
-        if secret:
-            timestamp = str(int(time.time()))
-            payload["timestamp"] = timestamp
-            payload["sign"] = feishu_sign(secret, timestamp)
-        return payload
+        return _feishu_payload(text, secret)
     return {"event": "pact.escalate", "message": msg, "text": text}
+
+
+def build_text_payload(title: str, body: str, fmt: str, secret: str | None) -> dict[str, Any]:
+    """超时、关闭汇总这类普通通知。"""
+    text = f"{title}\n{body}"
+    if fmt == "feishu":
+        return _feishu_payload(text, secret)
+    return {"event": "pact.notice", "title": title, "text": text}
 
 
 def _post(url: str, payload: dict[str, Any], timeout: float = 5.0) -> int:
@@ -57,16 +69,24 @@ def _post(url: str, payload: dict[str, Any], timeout: float = 5.0) -> int:
         return response.status
 
 
-async def notify_escalation(
-    url: str | None, msg: dict[str, Any], fmt: str = "json", secret: str | None = None
-) -> None:
-    """异步发通知，不阻塞路由。"""
+async def _deliver(url: str | None, payload: dict[str, Any], label: str) -> None:
     if not url:
         return
-    payload = build_payload(msg, fmt, secret)
     loop = asyncio.get_running_loop()
     try:
         status = await loop.run_in_executor(None, _post, url, payload)
-        log.info("升级通知已发出：%s -> HTTP %s", msg.get("id"), status)
-    except Exception as exc:  # 通知失败不影响投递
-        log.warning("升级通知失败：%s -> %s", msg.get("id"), exc)
+        log.info("通知已发出（%s）：HTTP %s", label, status)
+    except Exception as exc:
+        log.warning("通知失败（%s）：%s", label, exc)
+
+
+async def notify_escalation(
+    url: str | None, msg: dict[str, Any], fmt: str = "json", secret: str | None = None
+) -> None:
+    await _deliver(url, build_payload(msg, fmt, secret), f"escalate {msg.get('id')}")
+
+
+async def notify_text(
+    url: str | None, title: str, body: str, fmt: str = "json", secret: str | None = None
+) -> None:
+    await _deliver(url, build_text_payload(title, body, fmt, secret), title)

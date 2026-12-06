@@ -35,6 +35,18 @@ pact-relay --db relay.db send   --url ws://127.0.0.1:8787 --token "$BOB_TOKEN" -
 `send` 打印中继返回的 ack，包含是否通过、有效自主度和实际投给了谁；`listen` 每收到一条就输出一行 JSON，
 并自动回 ack（`--no-ack` 可以只打印不确认，用来观察补发）。
 
+## 运维命令
+
+| 命令 | 用途 |
+|---|---|
+| `admin issue-token --principal --agent` | 签发令牌，明文只出现一次 |
+| `admin list-tokens` | 看已签发的令牌，只显示哈希前缀 |
+| `admin revoke-token --token` | 吊销一枚令牌 |
+| `admin trust-set --principal --peer --class --level` | 主人确认后调整信任等级 |
+| `admin escalations [--state open\|expired\|decided]` | 看待决、已过期、已裁决的升级 |
+| `register card\|mandate\|session\|trust --file` | 登记名片、授权书、会话、信任基线 |
+| `export --session --out` | 按 SPEC 10.2 导出会话目录 |
+
 ## 连接协议
 
 一条 WebSocket 长连接，逐行 JSON。
@@ -71,7 +83,13 @@ pact-relay --db relay.db send   --url ws://127.0.0.1:8787 --token "$BOB_TOKEN" -
 另外多一个 `rejected.json` 记录被拦下的消息。
 
 **升级与通知。** `escalate` 通过时登记为待决，并推 webhook（通用 JSON 或飞书自定义机器人，支持加签）。
-通知失败只记日志，不影响消息投递。`decide` 带 `in_reply_to` 时把对应待决关掉。
+通知失败只记日志，不影响消息投递。`decide` 带 `in_reply_to` 时把对应待决关掉；到了 `deadline` 仍未裁决，
+中继把待决标成 `expired` 并再催一次。
+
+**会话状态。** 中继每 10 秒扫一次：`running` 的会话过了 `expires_at` 就推到 `closing`，并通知主人还有哪些
+临时改动没清理；此后动作类消息一律拒收，**只放行回滚**（`params.cleanup_id` 指向未完成的 cleanup、动作名等于
+它的 `undo`）。回滚通过时中继把该条 cleanup 标成完成；全部清完会话自动进 `closed`，并给主人推一份汇总：
+消息数、按类型分布、已清理/未清理的改动、未决升级、证据标签。
 
 **信任。** 收件方 ack 时按「我方主人、对端主人、消息类别」累加计数，连续原样放行到 20 次就给出升级建议，
 但**只建议不自动升**——升级要主人确认后执行 `admin trust-set`。中继初始没有信任记录时按 SPEC 第 8 节的
@@ -89,16 +107,18 @@ pact-relay --db relay.db send   --url ws://127.0.0.1:8787 --token "$BOB_TOKEN" -
 - **单进程、单 SQLite 文件**，没有高可用。每条消息都会重新校验会话历史，复杂度随会话长度线性增长。
 - **导出用 `.json` 而非 `.yaml`**。SPEC 10.2 写的是 yaml，v0 为了不加 YAML 依赖先用 json，
   字段与层级一一对应。
-- **不做到期自动处理**。升级的 `deadline` 只校验存在，到点不会自动关闭；会话超时也只拦新消息，
-  不会主动催 owner 回滚。
+- **超时后只通知、不代劳**。中继把会话推到 `closing` 并告诉主人还有哪些没清理，但回滚动作要 owner 的
+  Agent 自己发；中继不会替谁执行 `undo`。
+- **催办只发一次**。升级过期时推一次通知就标成 `expired`，不反复催，也没有退避重试。
+- **扫描是轮询**。每 10 秒扫一次会话与升级的时间状态，不是精确的定时器，最坏晚 10 秒。
 - **不校验外部系统**。中继只校验协议层，不碰飞书、SLS 等外部系统的鉴权。
 - **信任的「原样放行」只能看到中继自己的事件**。主人在别处改了草稿又发一遍，中继看不出来。
 
 ## 测试
 
 ```bash
-pytest relay/tests -q          # 中继：认证、冒充、离线补发、ack、拒收不转发、导出
-pytest validator/tests -q      # 校验器原有 38 项，保持通过
+pytest relay/tests -q          # 中继：认证、冒充、离线补发、ack、拒收不转发、TTL、导出
+pytest validator/tests -q      # 校验器：原有 38 项 + 超时后回滚豁免 5 项
 ```
 
 中继的测试会起真实 WebSocket 服务，用两个客户端跑 `examples/qa-session` 的消息，

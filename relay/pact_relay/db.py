@@ -104,6 +104,14 @@ def now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def parse_moment(value: str) -> datetime:
+    """解析 RFC 3339 时间，兼容结尾的 Z。"""
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    return datetime.fromisoformat(text)
+
+
 class Store:
     """中继的全部持久化状态。"""
 
@@ -112,6 +120,13 @@ class Store:
         self.conn = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """给早先建好的库补列，避免升级后必须重建。"""
+        columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(escalations)")}
+        if "deadline" not in columns:
+            self.conn.execute("ALTER TABLE escalations ADD COLUMN deadline TEXT")
 
     def close(self) -> None:
         self.conn.close()
@@ -415,10 +430,13 @@ class Store:
     # ------------------------------------------------------------------
     # 升级待办
     # ------------------------------------------------------------------
-    def open_escalation(self, msg_id: str, session: str, from_agent: str) -> None:
+    def open_escalation(
+        self, msg_id: str, session: str, from_agent: str, deadline: str | None = None
+    ) -> None:
         self.conn.execute(
-            "INSERT OR REPLACE INTO escalations(msg_id, session, from_agent, state, created_at) VALUES(?,?,?,'open',?)",
-            (msg_id, session, from_agent, now()),
+            "INSERT OR REPLACE INTO escalations(msg_id, session, from_agent, state, deadline, created_at) "
+            "VALUES(?,?,?,'open',?,?)",
+            (msg_id, session, from_agent, deadline, now()),
         )
 
     def close_escalation(self, msg_id: str, decided_by: str) -> bool:
@@ -428,9 +446,110 @@ class Store:
         )
         return cur.rowcount > 0
 
+    def mark_escalation_expired(self, msg_id: str) -> bool:
+        cur = self.conn.execute(
+            "UPDATE escalations SET state='expired' WHERE msg_id=? AND state='open'", (msg_id,)
+        )
+        return cur.rowcount > 0
+
     def open_escalations(self) -> list[dict[str, Any]]:
-        rows = self.conn.execute("SELECT * FROM escalations WHERE state='open' ORDER BY created_at").fetchall()
+        rows = self.conn.execute(
+            "SELECT * FROM escalations WHERE state IN ('open','expired') ORDER BY created_at"
+        ).fetchall()
         return [dict(r) for r in rows]
+
+    def escalations(self, state: str | None = None) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM escalations"
+        params: tuple[Any, ...] = ()
+        if state:
+            sql += " WHERE state = ?"
+            params = (state,)
+        sql += " ORDER BY created_at"
+        return [dict(r) for r in self.conn.execute(sql, params).fetchall()]
+
+    # ------------------------------------------------------------------
+    # 会话状态机：TTL 到期、清理完成、汇总
+    # ------------------------------------------------------------------
+    def all_sessions(self) -> list[dict[str, Any]]:
+        rows = self.conn.execute("SELECT json FROM sessions ORDER BY updated_at").fetchall()
+        return [json.loads(r["json"]) for r in rows]
+
+    def sessions_past_ttl(self, moment: datetime) -> list[dict[str, Any]]:
+        """处于 running 但已过 expires_at 的会话。"""
+        due = []
+        for session in self.all_sessions():
+            if session.get("state") != "running":
+                continue
+            expires = session.get("expires_at")
+            if not expires:
+                continue
+            if parse_moment(expires) <= moment:
+                due.append(session)
+        return due
+
+    def sessions_closing(self) -> list[dict[str, Any]]:
+        return [s for s in self.all_sessions() if s.get("state") == "closing"]
+
+    def escalations_past_deadline(self, moment: datetime) -> list[dict[str, Any]]:
+        due = []
+        for row in self.conn.execute(
+            "SELECT * FROM escalations WHERE state = 'open' AND deadline IS NOT NULL"
+        ).fetchall():
+            try:
+                if parse_moment(row["deadline"]) <= moment:
+                    due.append(dict(row))
+            except ValueError:
+                continue
+        return due
+
+    def mark_cleanup_done(self, session_id: str, cleanup_id: str) -> bool:
+        """回滚动作通过后，把会话里对应的临时改动标为已清理。"""
+        session = self.session(session_id)
+        if session is None:
+            return False
+        changed = False
+        for item in session.get("cleanup", []):
+            if item.get("id") == cleanup_id and not item.get("done"):
+                item["done"] = True
+                changed = True
+        if changed:
+            self.put_session(session)
+        return changed
+
+    def pending_cleanup(self, session_id: str) -> list[str]:
+        session = self.session(session_id) or {}
+        return [c["id"] for c in session.get("cleanup", []) if not c.get("done")]
+
+    def session_summary(self, session_id: str) -> dict[str, Any]:
+        """会话关闭时给主人的汇总（SPEC 第 6 节）。"""
+        session = self.session(session_id) or {}
+        messages = self.messages(session_id)
+        by_type: dict[str, int] = {}
+        evidence: set[str] = set()
+        for msg in messages:
+            by_type[msg.get("type", "?")] = by_type.get(msg.get("type", "?"), 0) + 1
+            for item in msg.get("evidence", []) or []:
+                if isinstance(item, dict) and item.get("label"):
+                    evidence.add(item["label"])
+        cleanup = session.get("cleanup", [])
+        return {
+            "session": session_id,
+            "state": session.get("state"),
+            "message_count": len(messages),
+            "by_type": by_type,
+            "evidence_labels": sorted(evidence),
+            "cleanup_done": [c["id"] for c in cleanup if c.get("done")],
+            "cleanup_pending": [c["id"] for c in cleanup if not c.get("done")],
+            "open_escalations": [
+                e["msg_id"]
+                for e in self.escalations()
+                if e["session"] == session_id and e["state"] in {"open", "expired"}
+            ],
+            "rejected_count": self.conn.execute(
+                "SELECT COUNT(*) AS c FROM messages WHERE session = ? AND verdict = 'rejected'",
+                (session_id,),
+            ).fetchone()["c"],
+        }
 
     # ------------------------------------------------------------------
     # 导出：SPEC 10.2 节的目录结构（v0 用 .json 代替 .yaml，见 README）

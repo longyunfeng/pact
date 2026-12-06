@@ -140,7 +140,7 @@ proposed ──各主人签名──▶ running ──escalate──▶ paused �
 
 - `running` 中，范围内的 `handshake` 与 `fact` 消息按有效自主度流转。
 - 任何一方发出 `escalate`，会话进入 `paused`，与该升级无关的握手可以继续，涉及该条目的动作必须暂停。
-- TTL 到期时，创建临时改动的 Agent 必须执行回滚并发 `action_done`，然后进入 `closing`。TTL 之后不得再发出动作类消息（`request_action`、带 `action` 的 `action_done`），`decide`、`escalate`、`close` 等非动作类消息仍可发出。
+- TTL 到期时，创建临时改动的 Agent 必须执行回滚并发 `action_done`，然后进入 `closing`。TTL 之后不得再发出动作类消息（`request_action`、带 `action` 的 `action_done`），`decide`、`escalate`、`close` 等非动作类消息仍可发出。**回滚本身是唯一例外**：`params.cleanup_id` 指向一条未完成的 cleanup、且动作名等于该条目的 `undo` 时，超时后仍允许发出——否则“必须回滚”与“不得再执行动作”自相矛盾。
 - `closed` 时双方主人各收到一份汇总：完成条目、消息数、证据位置、已清理的改动、未决的升级。
 
 ---

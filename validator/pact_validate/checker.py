@@ -81,6 +81,28 @@ def _lower_cap(a: str | None, b: str) -> str:
     return a if AUTONOMY_RANK[a] <= AUTONOMY_RANK[b] else b
 
 
+def is_pending_rollback(msg: dict[str, Any], session: dict[str, Any]) -> bool:
+    """这条消息是不是“超时后对未完成清理项的回滚”。
+
+    SPEC 第 6 节要求 TTL 到期时创建临时改动的一方必须执行回滚。回滚本身也是
+    动作（如 uat.trigger.drop），如果按“超时后不得再执行动作”一律拦掉，
+    规范就自相矛盾：要求回滚，又不允许回滚。所以对回滚单独豁免。
+
+    判定条件同时满足：消息带 action；params.cleanup_id 指向会话里一条未完成的
+    cleanup；动作名恰好是那条 cleanup 的 undo。
+    """
+    action = msg.get("action")
+    if not isinstance(action, dict):
+        return False
+    cleanup_id = (action.get("params") or {}).get("cleanup_id")
+    if not cleanup_id:
+        return False
+    for item in session.get("cleanup", []):
+        if item.get("id") == cleanup_id and not item.get("done"):
+            return action.get("name") == item.get("undo")
+    return False
+
+
 @dataclass
 class Verdict:
     """单条消息的判定结果。"""
@@ -243,13 +265,14 @@ class Checker:
         elif msg["type"] == "commit" and not is_principal:
             v.reject("commit 必须声明对应动作，以便按授权书校验")
 
-        # 6. 会话超时：超时后不得发出新动作
+        # 6. 会话超时：超时后不得发出新动作。回滚未完成的清理项是例外（SPEC 第 6 节）
         expires = self.session.get("expires_at")
         if (
             msg["type"] in ACTION_TYPES
             and "action" in msg
             and expires
             and parse_time(msg["created_at"]) > parse_time(expires)
+            and not is_pending_rollback(msg, self.session)
         ):
             v.reject("会话已超过时限，不得再执行动作，临时改动应已回滚")
 
