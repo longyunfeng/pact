@@ -80,7 +80,7 @@ Agent 不得持有未签名或已过期的授权书行事。
 
 ```
 <contract-id>@v<版本>#<条目>
-例：qa-plan-adyen-attempt@v2#7
+例：qa-plan-acme-attempt@v2#7
 ```
 
 契约的每次版本变更必须由一条 `propose` 加一条 `accept` 或 `commit` 产生。
@@ -336,7 +336,7 @@ v0 已做的 v0 内补充：类别顺序（§4）、会话范围与授权书的�
 | 主人 | principal | 真人，对 Agent 的承诺负责。用稳定 ID 标识，如 `feishu:ou_xxx` |
 | 授权书 | mandate | 主人签发的权限清单：可自行执行的动作、必须升级的事项、可披露的标签、有效期 |
 | 会话 | session | 一次有边界的协作，各方主人签齐范围后开始 |
-| 契约对象 | contract | 双方共同修改的有版本对象，引用形如 `qa-plan-adyen-attempt@v2#7` |
+| 契约对象 | contract | 双方共同修改的有版本对象，引用形如 `qa-plan-acme-attempt@v2#7` |
 | 消息 | message | 协议的最小单位，只追加、不可修改 |
 | 类别 | class | 消息的分量：`handshake` < `fact` < `judgment` < `decision` |
 | 自主度 | autonomy | 谁来决定这条消息发出：L0 人决定 / L1 bot 起草人审 / L2 bot 直发可撤回 / L3 bot 对 bot |

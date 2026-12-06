@@ -156,7 +156,7 @@ pre em{font-style:normal;background:var(--hi);color:#111}
           <div class="env"><span class="chip f">握手</span><span class="chip">联调计划 v2 · 第 7 件</span><span class="chip">L1</span><span class="chip">动作：drop trigger ✓</span></div>
           <div class="act"><span class="btn p">发送</span><span class="btn">修改</span><span class="btn">不发</span></div>
         </div>
-        <div class="msg"><div class="av">A</div><div><div class="who">Alice · 由后端 bot 起草 · 18:22</div><div class="mb">第 6 件的触发器已删，可以看 PMX 重推完单了。
+        <div class="msg"><div class="av">A</div><div><div class="who">Alice · 由后端 bot 起草 · 18:22</div><div class="mb">第 6 件的触发器已删，可以看 Nimbus 重推完单了。
           <div class="env"><span class="chip f">握手</span><span class="chip">第 6 件</span><span class="chip">L1</span></div></div></div></div>
       </div>
     </div>
@@ -202,7 +202,7 @@ pre em{font-style:normal;background:var(--hi);color:#111}
   <h2>原型 3：联调会话，签一次范围，bot 跑完全程</h2>
   <div class="row">
     <div class="scr">
-      <div class="bar"><i></i><i></i><i></i><span class="t">联调会话 · Adyen/Stripe attempt 第 6–7 件</span><span class="r">进行中 12 分钟</span></div>
+      <div class="bar"><i></i><i></i><i></i><span class="t">联调会话 · Acme Pay/Globex Pay attempt 第 6–7 件</span><span class="r">进行中 12 分钟</span></div>
       <div class="body">
         <div class="scope">
           <div><b>环境</b>UAT 美西 · 订单库</div>
@@ -212,11 +212,11 @@ pre em{font-style:normal;background:var(--hi);color:#111}
         </div>
         <div class="sig"><span>Alice 已签 18:10</span><span>Bob 已签 18:11</span></div>
         <ul class="tl">
-          <li><span class="tm">18:13</span><span class="fr">QA bot</span><span>请求：第 6 件，拦 PMX 回调</span><span class="ok">✓</span></li>
+          <li><span class="tm">18:13</span><span class="fr">QA bot</span><span>请求：第 6 件，拦 Nimbus 回调</span><span class="ok">✓</span></li>
           <li><span class="tm">18:18</span><span class="fr">后端 bot</span><span>触发器已加，只对 1000001 生效</span><span class="ok">✓</span></li>
           <li><span class="tm">18:21</span><span class="fr">QA bot</span><span>再付返回 13055，符合预期</span><span class="ok">✓</span></li>
-          <li><span class="tm">18:22</span><span class="fr">后端 bot</span><span>触发器已删，PMX 重推完单，发货 1 次</span><span class="ok">✓</span></li>
-          <li><span class="tm">18:23</span><span class="fr">后端 bot</span><span>第 7 件：挡住 Stripe 写交易号</span><span class="ok">✓</span></li>
+          <li><span class="tm">18:22</span><span class="fr">后端 bot</span><span>触发器已删，Nimbus 重推完单，发货 1 次</span><span class="ok">✓</span></li>
+          <li><span class="tm">18:23</span><span class="fr">后端 bot</span><span>第 7 件：挡住 Globex Pay 写交易号</span><span class="ok">✓</span></li>
           <li><span class="tm">18:25</span><span class="fr">QA bot</span><span>回调结果：尝试行绑了，订单撞 1062</span><span class="ok">✓</span></li>
           <li class="stop"><span class="tm">18:25</span><span class="fr">后端 bot</span><span>“是否算缺陷”超出授权，转给主人</span><span class="ok">⏸</span></li>
         </ul>
@@ -244,12 +244,12 @@ pre em{font-style:normal;background:var(--hi);color:#111}
           <div class="y"><b>1 件</b><span>要你判断</span></div>
         </div>
         <ul class="dl">
-          <li>第 6 件通过：PMX 已扣款、回调未到时再付返回 13055，重推后完单，发货 1 次。</li>
+          <li>第 6 件通过：Nimbus 已扣款、回调未到时再付返回 13055，重推后完单，发货 1 次。</li>
           <li>临时触发器 2 个均已删除，测试数据已恢复。</li>
         </ul>
         <div class="ycard" style="margin-top:12px">
           <div class="hd">要你判断 · 第 7 件</div>
-          <div class="bd">pi 属于另一单时，尝试行照绑但订单撞唯一索引 1062，回调一直返回 500。你的 bot 判断：真实 Stripe 回调有签名，pi 不可能指向别的订单，这个场景在真实环境不可达。
+          <div class="bd">pi 属于另一单时，尝试行照绑但订单撞唯一索引 1062，回调一直返回 500。你的 bot 判断：真实 Globex Pay 回调有签名，pi 不可能指向别的订单，这个场景在真实环境不可达。
             <div class="env" style="margin-top:10px"><span class="btn p">不算缺陷，按不可达记录</span><span class="btn">要改代码</span><span class="btn">我和Bob 聊</span></div>
           </div>
         </div>

@@ -1,12 +1,12 @@
 {
   "pact": "0",
-  "id": "sess-adyen-attempt-qa-6-7",
-  "title": "Adyen/Stripe attempt 回归 第 6、7 件",
+  "id": "sess-acme-attempt-qa-6-7",
+  "title": "Acme Pay/Globex Pay attempt 回归 第 6、7 件",
   "participants": [
     { "agent": "bot:alice-backend", "principal": "feishu:ou_alice", "mandate": "mandate-alice-backend-2026q4" },
     { "agent": "bot:bob-qa", "principal": "feishu:ou_bob", "mandate": "mandate-bob-qa-2026q4" }
   ],
-  "contracts": ["qa-plan-adyen-attempt@v2"],
+  "contracts": ["qa-plan-acme-attempt@v2"],
   "scope": {
     "env": ["uat-west/orders"],
     "accounts": ["app900/1000001"],
@@ -24,8 +24,8 @@
     { "principal": "feishu:ou_bob", "at": "2026-12-02T18:11:00+08:00", "proof": "feishu-approval:示例" }
   ],
   "cleanup": [
-    { "id": "trg-pmx-attempt-1to2", "owner": "bot:alice-backend", "kind": "db_trigger", "undo": "uat.trigger.drop", "done": true },
-    { "id": "trg-stripe-third-order-id", "owner": "bot:alice-backend", "kind": "db_trigger", "undo": "uat.trigger.drop", "done": true }
+    { "id": "trg-nimbus-attempt-1to2", "owner": "bot:alice-backend", "kind": "db_trigger", "undo": "uat.trigger.drop", "done": true },
+    { "id": "trg-globex-third-order-id", "owner": "bot:alice-backend", "kind": "db_trigger", "undo": "uat.trigger.drop", "done": true }
   ],
   "state": "closed",
   "created_by": "bot:bob-qa",

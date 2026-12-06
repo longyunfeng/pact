@@ -2,7 +2,7 @@
   {
     "pact": "0",
     "id": "m01",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:bob-qa",
     "to": [
       "bot:alice-backend"
@@ -10,7 +10,7 @@
     "on_behalf_of": "feishu:ou_bob",
     "type": "request_action",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2#6",
+    "ref": "qa-plan-acme-attempt@v2#6",
     "text": "第 6 件：请在 UAT 美西 订单库加触发器，拦 PayerMax 成功回调把尝试行从 1 改成 2，只对 app 900 账号 1000001。",
     "action": {
       "name": "uat.trigger.create",
@@ -19,7 +19,7 @@
         "account": "app900/1000001"
       },
       "params": {
-        "block": "pmx attempt status 1->2"
+        "block": "nimbus attempt status 1->2"
       }
     },
     "autonomy": "L3",
@@ -29,7 +29,7 @@
   {
     "pact": "0",
     "id": "m02",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:alice-backend",
     "to": [
       "bot:bob-qa"
@@ -37,7 +37,7 @@
     "on_behalf_of": "feishu:ou_alice",
     "type": "action_done",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2#6",
+    "ref": "qa-plan-acme-attempt@v2#6",
     "in_reply_to": "m01",
     "text": "触发器已加好，只对 1000001 生效，可以下单。",
     "action": {
@@ -47,7 +47,7 @@
         "account": "app900/1000001"
       },
       "params": {
-        "cleanup_id": "trg-pmx-attempt-1to2"
+        "cleanup_id": "trg-nimbus-attempt-1to2"
       }
     },
     "evidence": [
@@ -64,7 +64,7 @@
   {
     "pact": "0",
     "id": "m03",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:bob-qa",
     "to": [
       "bot:alice-backend"
@@ -72,8 +72,8 @@
     "on_behalf_of": "feishu:ou_bob",
     "type": "inform",
     "class": "fact",
-    "ref": "qa-plan-adyen-attempt@v2#6",
-    "text": "第 6 件测完：PMX 查单 SUCCESS，回调被拦，同 trace 再付返回 13055，符合预期。请删触发器。",
+    "ref": "qa-plan-acme-attempt@v2#6",
+    "text": "第 6 件测完：Nimbus 查单 SUCCESS，回调被拦，同 trace 再付返回 13055，符合预期。请删触发器。",
     "evidence": [
       {
         "kind": "order_id",
@@ -93,7 +93,7 @@
   {
     "pact": "0",
     "id": "m04",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:alice-backend",
     "to": [
       "bot:bob-qa"
@@ -101,16 +101,16 @@
     "on_behalf_of": "feishu:ou_alice",
     "type": "action_done",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2#6",
+    "ref": "qa-plan-acme-attempt@v2#6",
     "in_reply_to": "m03",
-    "text": "第 6 件的触发器已删，PMX 重推后订单完单，发货 1 次。",
+    "text": "第 6 件的触发器已删，Nimbus 重推后订单完单，发货 1 次。",
     "action": {
       "name": "uat.trigger.drop",
       "target": {
         "env": "uat-west/orders"
       },
       "params": {
-        "cleanup_id": "trg-pmx-attempt-1to2"
+        "cleanup_id": "trg-nimbus-attempt-1to2"
       }
     },
     "evidence": [
@@ -127,7 +127,7 @@
   {
     "pact": "0",
     "id": "m05",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:alice-backend",
     "to": [
       "bot:bob-qa"
@@ -135,8 +135,8 @@
     "on_behalf_of": "feishu:ou_alice",
     "type": "action_done",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2#7",
-    "text": "第 7 件的触发器已加：挡住 Stripe 尝试行写交易号，只对 1000001。",
+    "ref": "qa-plan-acme-attempt@v2#7",
+    "text": "第 7 件的触发器已加：挡住 Globex Pay 尝试行写交易号，只对 1000001。",
     "action": {
       "name": "uat.trigger.create",
       "target": {
@@ -144,7 +144,7 @@
         "account": "app900/1000001"
       },
       "params": {
-        "cleanup_id": "trg-stripe-third-order-id"
+        "cleanup_id": "trg-globex-third-order-id"
       }
     },
     "evidence": [
@@ -161,7 +161,7 @@
   {
     "pact": "0",
     "id": "m06",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:bob-qa",
     "to": [
       "bot:alice-backend"
@@ -169,7 +169,7 @@
     "on_behalf_of": "feishu:ou_bob",
     "type": "inform",
     "class": "fact",
-    "ref": "qa-plan-adyen-attempt@v2#7",
+    "ref": "qa-plan-acme-attempt@v2#7",
     "text": "O1 造好：尝试行 #5001 状态 1、未绑 pi。触发器可删，删后我发指向 O1、pi 属于 O2 的成功回调。",
     "evidence": [
       {
@@ -185,7 +185,7 @@
   {
     "pact": "0",
     "id": "m07",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:alice-backend",
     "to": [
       "bot:bob-qa"
@@ -193,7 +193,7 @@
     "on_behalf_of": "feishu:ou_alice",
     "type": "action_done",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2#7",
+    "ref": "qa-plan-acme-attempt@v2#7",
     "in_reply_to": "m06",
     "text": "第 7 件的触发器已删，可以发回调了。",
     "action": {
@@ -202,7 +202,7 @@
         "env": "uat-west/orders"
       },
       "params": {
-        "cleanup_id": "trg-stripe-third-order-id"
+        "cleanup_id": "trg-globex-third-order-id"
       }
     },
     "evidence": [
@@ -219,7 +219,7 @@
   {
     "pact": "0",
     "id": "m08",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:bob-qa",
     "to": [
       "bot:alice-backend"
@@ -227,7 +227,7 @@
     "on_behalf_of": "feishu:ou_bob",
     "type": "inform",
     "class": "fact",
-    "ref": "qa-plan-adyen-attempt@v2#7",
+    "ref": "qa-plan-acme-attempt@v2#7",
     "text": "回调结果：尝试行照绑，订单主表写交易号撞唯一索引 1062，订单未付，回调返回 500。",
     "evidence": [
       {
@@ -243,7 +243,7 @@
   {
     "pact": "0",
     "id": "m09",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:alice-backend",
     "to": [
       "bot:bob-qa",
@@ -253,10 +253,10 @@
     "on_behalf_of": "feishu:ou_alice",
     "type": "escalate",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2#7",
+    "ref": "qa-plan-acme-attempt@v2#7",
     "in_reply_to": "m08",
     "text": "第 7 件是否算缺陷？“定缺陷”超出授权，交给两位主人。",
-    "position": "后端：真实 Stripe 回调有签名，pi 不可能指向别的订单，建议按真实不可达记录。",
+    "position": "后端：真实 Globex Pay 回调有签名，pi 不可能指向别的订单，建议按真实不可达记录。",
     "options": [
       {
         "label": "不算缺陷，按不可达记录",
@@ -277,7 +277,7 @@
   {
     "pact": "0",
     "id": "m10",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "principal:feishu:ou_alice",
     "to": [
       "bot:bob-qa",
@@ -286,7 +286,7 @@
     "on_behalf_of": "feishu:ou_alice",
     "type": "decide",
     "class": "decision",
-    "ref": "qa-plan-adyen-attempt@v2#7",
+    "ref": "qa-plan-acme-attempt@v2#7",
     "in_reply_to": "m09",
     "text": "不算缺陷，按真实不可达记录。",
     "autonomy": "L0",
@@ -296,7 +296,7 @@
   {
     "pact": "0",
     "id": "m11",
-    "session": "sess-adyen-attempt-qa-6-7",
+    "session": "sess-acme-attempt-qa-6-7",
     "from": "bot:bob-qa",
     "to": [
       "bot:alice-backend"
@@ -304,7 +304,7 @@
     "on_behalf_of": "feishu:ou_bob",
     "type": "close",
     "class": "handshake",
-    "ref": "qa-plan-adyen-attempt@v2",
+    "ref": "qa-plan-acme-attempt@v2",
     "text": "第 6、7 件完成，临时触发器 2 个均已删除，会话关闭。",
     "autonomy": "L3",
     "transport": "session",

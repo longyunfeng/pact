@@ -19,7 +19,7 @@ from pact_agent.db import Store
 REPO = Path(__file__).resolve().parents[2]
 SCHEMAS = REPO / "schemas"
 EXAMPLES = REPO / "examples" / "qa-session"
-SESSION_ID = "sess-adyen-attempt-qa-6-7"
+SESSION_ID = "sess-acme-attempt-qa-6-7"
 
 
 def load(name: str) -> Any:

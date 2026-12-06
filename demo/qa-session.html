@@ -113,7 +113,7 @@ pre{margin:6px 0 0;background:#111;color:#ededea;padding:8px 10px;font:11.5px/1.
     </div>
     <aside class="side">
       <div class="box"><h3>会话</h3><div class="in">
-        <div class="kv"><b>名称</b><span>Adyen/Stripe attempt 回归第 6、7 件</span><b>范围</b><span>UAT 美西 订单库 · app 900 账号 1000001</span><b>动作</b><span>加/删触发器、下单、发回调、查库（最高 L3）</span><b>时限</b><span>30 分钟，超时自动回滚</span><b>状态</b><span class="state" id="state">待签名</span></div>
+        <div class="kv"><b>名称</b><span>Acme Pay/Globex Pay attempt 回归第 6、7 件</span><b>范围</b><span>UAT 美西 订单库 · app 900 账号 1000001</span><b>动作</b><span>加/删触发器、下单、发回调、查库（最高 L3）</span><b>时限</b><span>30 分钟，超时自动回滚</span><b>状态</b><span class="state" id="state">待签名</span></div>
         <div id="sigs" style="margin-top:6px"></div>
       </div></div>
       <div class="box"><h3>校验器 · 当前消息</h3><div class="in" id="val"><span class="empty">等待第一条消息</span></div></div>
@@ -130,24 +130,24 @@ pre{margin:6px 0 0;background:#111;color:#ededea;padding:8px 10px;font:11.5px/1.
 {
 const H='bot:alice-backend',K='bot:bob-qa';
 const steps=[
- {t:0,sys:'Bob 的 QA bot 发起会话，引用联调计划 qa-plan-adyen-attempt@v2 第 6、7 件。',sig:'Alice 已签 18:10',sig2:'Bob 已签 18:11',state:'进行中',human:2},
+ {t:0,sys:'Bob 的 QA bot 发起会话，引用联调计划 qa-plan-acme-attempt@v2 第 6、7 件。',sig:'Alice 已签 18:10',sig2:'Bob 已签 18:11',state:'进行中',human:2},
  {t:13,from:K,type:'request_action',cls:'handshake',ref:'@v2#6',text:'第 6 件：请加触发器，拦 PayerMax 成功回调把尝试行从 1 改成 2，只对账号 1000001。',ev:[],act:'uat.trigger.create',chk:['会话范围内：uat.trigger.create','执行方授权书含 uat.trigger.*','请求类消息不要求证据'],eff:['L3','L3','L3','L3']},
- {t:18,from:H,type:'action_done',cls:'handshake',ref:'@v2#6',text:'触发器已加好，只对 1000001 生效，可以下单。',ev:['查询：SHOW TRIGGERS'],act:'uat.trigger.create',chk:['授权内：uat.trigger.*（UAT 美西 订单库）','会话范围内','已登记临时改动 trg-pmx','证据 1 份，披露标签 error_log'],eff:['L3','L3','L3','L3'],add:'trg-pmx · PMX 回调拦截'},
+ {t:18,from:H,type:'action_done',cls:'handshake',ref:'@v2#6',text:'触发器已加好，只对 1000001 生效，可以下单。',ev:['查询：SHOW TRIGGERS'],act:'uat.trigger.create',chk:['授权内：uat.trigger.*（UAT 美西 订单库）','会话范围内','已登记临时改动 trg-nimbus','证据 1 份，披露标签 error_log'],eff:['L3','L3','L3','L3'],add:'trg-nimbus · Nimbus 回调拦截'},
  {t:21,from:K,type:'inform',cls:'fact',ref:'@v2#6',text:'第 6 件测完：回调被拦，同 trace 再付返回 13055，符合预期。请删触发器。',ev:['订单 ORD-1001','结果 13055'],chk:['事实类附证据 2 份','披露标签 order_id、test_result 在允许范围'],eff:['L3','L3','L3','L3']},
- {t:22,from:H,type:'action_done',cls:'handshake',ref:'@v2#6',text:'第 6 件的触发器已删，PMX 重推后完单，发货 1 次。',ev:['订单 ORD-1001'],act:'uat.trigger.drop',chk:['授权内：uat.trigger.drop','回滚登记项 trg-pmx'],eff:['L3','L3','L3','L3'],done:'trg-pmx · PMX 回调拦截'},
- {t:23,from:H,type:'action_done',cls:'handshake',ref:'@v2#7',text:'第 7 件的触发器已加：挡住 Stripe 尝试行写交易号，只对 1000001。',ev:['查询：SHOW TRIGGERS'],act:'uat.trigger.create',chk:['授权内：uat.trigger.*','已登记临时改动 trg-stripe'],eff:['L3','L3','L3','L3'],add:'trg-stripe · 交易号写入拦截'},
+ {t:22,from:H,type:'action_done',cls:'handshake',ref:'@v2#6',text:'第 6 件的触发器已删，Nimbus 重推后完单，发货 1 次。',ev:['订单 ORD-1001'],act:'uat.trigger.drop',chk:['授权内：uat.trigger.drop','回滚登记项 trg-nimbus'],eff:['L3','L3','L3','L3'],done:'trg-nimbus · Nimbus 回调拦截'},
+ {t:23,from:H,type:'action_done',cls:'handshake',ref:'@v2#7',text:'第 7 件的触发器已加：挡住 Globex Pay 尝试行写交易号，只对 1000001。',ev:['查询：SHOW TRIGGERS'],act:'uat.trigger.create',chk:['授权内：uat.trigger.*','已登记临时改动 trg-globex'],eff:['L3','L3','L3','L3'],add:'trg-globex · 交易号写入拦截'},
  {t:24,from:K,type:'inform',cls:'fact',ref:'@v2#7',text:'O1 造好：尝试行 #5001 状态 1、未绑 pi。可以删触发器了。',ev:['订单 ORD-1002'],chk:['事实类附证据 1 份'],eff:['L3','L3','L3','L3']},
- {t:25,from:H,type:'action_done',cls:'handshake',ref:'@v2#7',text:'第 7 件的触发器已删，可以发回调了。',ev:['查询：SHOW TRIGGERS 为空'],act:'uat.trigger.drop',chk:['授权内：uat.trigger.drop','回滚登记项 trg-stripe'],eff:['L3','L3','L3','L3'],done:'trg-stripe · 交易号写入拦截'},
+ {t:25,from:H,type:'action_done',cls:'handshake',ref:'@v2#7',text:'第 7 件的触发器已删，可以发回调了。',ev:['查询：SHOW TRIGGERS 为空'],act:'uat.trigger.drop',chk:['授权内：uat.trigger.drop','回滚登记项 trg-globex'],eff:['L3','L3','L3','L3'],done:'trg-globex · 交易号写入拦截'},
  {t:26,from:K,type:'inform',cls:'fact',ref:'@v2#7',text:'回调结果：尝试行照绑，订单写交易号撞唯一索引 1062，订单未付，回调返回 500。',ev:['日志 Error 1062'],chk:['事实类附证据 1 份'],eff:['L3','L3','L3','L3']},
  {t:27,from:H,type:'commit',cls:'decision',ref:'@v2#7',text:'第 7 件不算缺陷，这期不改。',ev:[],block:'命中授权书 must_escalate：defect.verdict。决策类自主度上限 L0，bot 不能以主人名义承诺。已改为升级。',chk:['✕ 命中 must_escalate：defect.verdict','✕ 决策类只能由人发出'],eff:['—','L3','L3','L0'],bad:1},
- {t:27,from:H,type:'escalate',cls:'handshake',ref:'@v2#7',text:'第 7 件是否算缺陷？“定缺陷”超出授权，交给两位主人。',pos:'后端立场：真实 Stripe 回调有签名，pi 不可能指向别的订单，建议按真实不可达记录。',ev:[],chk:['升级带立场、3 个选项、建议和截止时间','同时推送给两位主人','会话暂停第 7 件相关动作'],eff:['L3','L3','L3','L3'],ask:['不算缺陷，按不可达记录','要改代码','两位主人直接沟通'],state:'暂停（等主人裁决）'},
+ {t:27,from:H,type:'escalate',cls:'handshake',ref:'@v2#7',text:'第 7 件是否算缺陷？“定缺陷”超出授权，交给两位主人。',pos:'后端立场：真实 Globex Pay 回调有签名，pi 不可能指向别的订单，建议按真实不可达记录。',ev:[],chk:['升级带立场、3 个选项、建议和截止时间','同时推送给两位主人','会话暂停第 7 件相关动作'],eff:['L3','L3','L3','L3'],ask:['不算缺陷，按不可达记录','要改代码','两位主人直接沟通'],state:'暂停（等主人裁决）'},
  {t:0,human:1,from:'人',type:'decide',cls:'decision',ref:'@v2#7',text:'',ev:[],chk:['裁决由主人本人发出（L0）','结论写入联调计划 v3'],eff:['—','—','—','L0'],state:'进行中'},
  {t:28,from:K,type:'close',cls:'handshake',ref:'@v2',text:'第 6、7 件完成，临时触发器 2 个均已删除，会话关闭。两位主人各收到一份汇总。',ev:[],chk:['临时改动登记全部回滚','汇总已发给两位主人'],eff:['L3','L3','L3','L3'],state:'已关闭'}
 ];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let i=0,timer=null,bot=0,hum=0,blk=0,choice='';const cl=[];
-function env(s){const o={pact:'0',from:s.from,type:s.type,class:s.cls,ref:'qa-plan-adyen-attempt'+s.ref,autonomy:s.eff[3]==='L0'&&s.type!=='escalate'?'L0':'L3',transport:s.human?'feishu+human':'session'};if(s.act)o.action={name:s.act,target:{env:'uat-west/orders',account:'app900/1000001'}};if(s.ev&&s.ev.length)o.evidence=s.ev;if(s.pos)o.position=s.pos;if(s.ask)o.options=s.ask;return JSON.stringify(o,null,2)}
+function env(s){const o={pact:'0',from:s.from,type:s.type,class:s.cls,ref:'qa-plan-acme-attempt'+s.ref,autonomy:s.eff[3]==='L0'&&s.type!=='escalate'?'L0':'L3',transport:s.human?'feishu+human':'session'};if(s.act)o.action={name:s.act,target:{env:'uat-west/orders',account:'app900/1000001'}};if(s.ev&&s.ev.length)o.evidence=s.ev;if(s.pos)o.position=s.pos;if(s.ask)o.options=s.ask;return JSON.stringify(o,null,2)}
 function renderVal(s){
   const lim=['授权书','会话','信任','类别'];
   const eff=s.bad?'拒收':(s.human?'L0（人发出）':'L3 · bot 直发');

@@ -34,14 +34,14 @@ def rollback_message(case, cleanup_id: str, name: str = "uat.trigger.drop") -> d
 
 def test_rollback_of_pending_cleanup_is_allowed_after_ttl(case):
     prepare(case, done=False)
-    case.messages = [rollback_message(case, "trg-pmx-attempt-1to2")]
+    case.messages = [rollback_message(case, "trg-nimbus-attempt-1to2")]
     verdict = case.run()[0]
     assert verdict.accepted, verdict.reasons
 
 
 def test_other_action_after_ttl_is_still_rejected(case):
     prepare(case, done=False)
-    case.messages = [rollback_message(case, "trg-pmx-attempt-1to2", name="uat.trigger.create")]
+    case.messages = [rollback_message(case, "trg-nimbus-attempt-1to2", name="uat.trigger.create")]
     verdict = case.run()[0]
     assert not verdict.accepted
     assert any("超过时限" in r for r in verdict.reasons)
@@ -49,7 +49,7 @@ def test_other_action_after_ttl_is_still_rejected(case):
 
 def test_rollback_of_finished_cleanup_is_rejected(case):
     prepare(case, done=True)
-    case.messages = [rollback_message(case, "trg-pmx-attempt-1to2")]
+    case.messages = [rollback_message(case, "trg-nimbus-attempt-1to2")]
     verdict = case.run()[0]
     assert not verdict.accepted
     assert any("超过时限" in r for r in verdict.reasons)
@@ -57,7 +57,7 @@ def test_rollback_of_finished_cleanup_is_rejected(case):
 
 def test_rollback_without_cleanup_id_is_rejected(case):
     prepare(case, done=False)
-    msg = rollback_message(case, "trg-pmx-attempt-1to2")
+    msg = rollback_message(case, "trg-nimbus-attempt-1to2")
     msg["action"]["params"] = {}
     case.messages = [msg]
     verdict = case.run()[0]
@@ -66,11 +66,11 @@ def test_rollback_without_cleanup_id_is_rejected(case):
 
 def test_is_pending_rollback_matches_undo_only(case):
     prepare(case, done=False)
-    msg = rollback_message(case, "trg-pmx-attempt-1to2")
+    msg = rollback_message(case, "trg-nimbus-attempt-1to2")
     assert is_pending_rollback(msg, case.session)
     # 动作名不是该清理项的 undo
     assert not is_pending_rollback(
-        rollback_message(case, "trg-pmx-attempt-1to2", name="uat.trigger.create"), case.session
+        rollback_message(case, "trg-nimbus-attempt-1to2", name="uat.trigger.create"), case.session
     )
     # 清理项已完成
     for item in case.session["cleanup"]:

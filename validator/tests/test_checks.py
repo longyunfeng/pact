@@ -34,9 +34,9 @@ def test_bot_cannot_send_decision(case):
     # bot 发 commit 定缺陷：decision 类只能由人发出，且 defect.verdict 命中 must_escalate
     case.messages.append(
         {
-            "pact": "0", "id": "m12", "session": "sess-adyen-attempt-qa-6-7",
+            "pact": "0", "id": "m12", "session": "sess-acme-attempt-qa-6-7",
             "from": "bot:alice-backend", "to": ["bot:bob-qa"], "on_behalf_of": "feishu:ou_alice",
-            "type": "commit", "class": "decision", "ref": "qa-plan-adyen-attempt@v2#7",
+            "type": "commit", "class": "decision", "ref": "qa-plan-acme-attempt@v2#7",
             "text": "第 7 件不算缺陷。", "action": {"name": "defect.verdict"},
             "autonomy": "L0", "transport": "session", "created_at": "2026-12-02T20:30:00+08:00",
         }
@@ -90,9 +90,9 @@ def test_action_not_in_session_scope_rejected(case):
 def test_action_not_in_grants_rejected(case):
     case.messages.append(
         {
-            "pact": "0", "id": "m12", "session": "sess-adyen-attempt-qa-6-7",
+            "pact": "0", "id": "m12", "session": "sess-acme-attempt-qa-6-7",
             "from": "bot:bob-qa", "to": ["bot:alice-backend"], "on_behalf_of": "feishu:ou_bob",
-            "type": "request_action", "class": "handshake", "ref": "qa-plan-adyen-attempt@v2#6",
+            "type": "request_action", "class": "handshake", "ref": "qa-plan-acme-attempt@v2#6",
             "text": "请执行未授权的动作。", "action": {"name": "uat.order.refund", "target": {"env": "uat-west/orders"}},
             "autonomy": "L3", "transport": "session", "created_at": "2026-12-02T18:14:00+08:00",
         }
@@ -104,9 +104,9 @@ def test_must_escalate_action_rejected(case):
     # 请求对方执行 defect.verdict：命中 must_escalate，必须改发 escalate
     case.messages.append(
         {
-            "pact": "0", "id": "m12", "session": "sess-adyen-attempt-qa-6-7",
+            "pact": "0", "id": "m12", "session": "sess-acme-attempt-qa-6-7",
             "from": "bot:bob-qa", "to": ["bot:alice-backend"], "on_behalf_of": "feishu:ou_bob",
-            "type": "request_action", "class": "handshake", "ref": "qa-plan-adyen-attempt@v2#7",
+            "type": "request_action", "class": "handshake", "ref": "qa-plan-acme-attempt@v2#7",
             "text": "请定缺陷。", "action": {"name": "defect.verdict", "target": {"env": "uat-west/orders"}},
             "autonomy": "L3", "transport": "session", "created_at": "2026-12-02T18:14:00+08:00",
         }
@@ -127,7 +127,7 @@ def test_session_timeout_blocks_new_action(case):
 def test_session_external_message_capped_at_L1(clone, case):
     msg = {
         "pact": "0", "id": "x1", "session": None, "from": "bot:bob-qa", "to": ["bot:alice-backend"],
-        "on_behalf_of": "feishu:ou_bob", "type": "inform", "class": "fact", "ref": "qa-plan-adyen-attempt@v2",
+        "on_behalf_of": "feishu:ou_bob", "type": "inform", "class": "fact", "ref": "qa-plan-acme-attempt@v2",
         "text": "会话外的通知。", "evidence": [{"kind": "none", "label": "order_id", "note": "示例"}],
         "autonomy": "L3", "transport": "feishu+human", "created_at": "2026-12-02T18:30:00+08:00",
     }
@@ -191,9 +191,9 @@ def test_disclosure_not_in_allow_rejected(case):
 def _accept(case, reason="", position="后端：改动面小"):
     case.messages.append(
         {
-            "pact": "0", "id": "a1", "session": "sess-adyen-attempt-qa-6-7",
+            "pact": "0", "id": "a1", "session": "sess-acme-attempt-qa-6-7",
             "from": "bot:alice-backend", "to": ["bot:bob-qa"], "on_behalf_of": "feishu:ou_alice",
-            "type": "accept", "class": "judgment", "ref": "qa-plan-adyen-attempt@v2#6",
+            "type": "accept", "class": "judgment", "ref": "qa-plan-acme-attempt@v2#6",
             "in_reply_to": "m03", "text": "接受。", "reason": reason, "position": position,
             "autonomy": "L1", "transport": "session", "created_at": "2026-12-02T18:35:00+08:00",
         }
@@ -227,9 +227,9 @@ def test_escalate_without_recommendation_rejected(case):
 def test_principal_cannot_send_non_decide(case):
     case.messages.append(
         {
-            "pact": "0", "id": "p1", "session": "sess-adyen-attempt-qa-6-7",
+            "pact": "0", "id": "p1", "session": "sess-acme-attempt-qa-6-7",
             "from": "principal:feishu:ou_alice", "to": ["bot:bob-qa"], "on_behalf_of": "feishu:ou_alice",
-            "type": "inform", "class": "fact", "ref": "qa-plan-adyen-attempt@v2#7",
+            "type": "inform", "class": "fact", "ref": "qa-plan-acme-attempt@v2#7",
             "text": "主人直接通知。", "evidence": [{"kind": "none", "label": "order_id", "note": "示例"}],
             "autonomy": "L0", "transport": "feishu+human", "created_at": "2026-12-02T20:20:00+08:00",
         }
