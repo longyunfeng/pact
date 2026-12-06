@@ -27,23 +27,60 @@ pact-agent --db me.db admin issue-token --principal feishu:ou_bob --agent bot:bo
 
 # 3. 起服务
 pact-agent --db me.db serve --agent bot:alice-backend --port 9101 \
-  --public-url http://10.0.0.5:9101
+  --public-url http://10.0.0.5:9101 \
+  --on-message "python3 /path/to/wake-agent.py"
 
 # 4. 对方发过来（在他自己的机器上）
 pact-agent --db me.db send --to http://10.0.0.5:9101 --token "$ALICE_GAVE_ME" --file m01.json
 
-# 5. 本 agent 读未读
+# 5. 补读：漏了或想确认时用
 pact-agent --db me.db inbox
 ```
 
 `serve` 默认监听 `0.0.0.0`（内网才连得到），`--public-url` 写进 Agent Card，
 得是对方能访问到的地址。
 
+## 消息到了怎么叫醒你的 agent
+
+A2A 收消息是请求/响应：对方 POST 过来，`serve` 判定、写库、回 Task 状态。
+**光这样本地 agent 是不知道的**——所以有两种接法：
+
+**接法一：`--on-message`（推荐）。** 判定通过后直接执行一条本地命令，信封从 stdin 传进去，
+agent 不用轮询。
+
+```bash
+pact-agent --db me.db serve --agent bot:alice-backend --port 9101 \
+  --on-message "python3 wake.py" --on-message-timeout 300
+```
+
+`wake.py` 从 stdin 读一个 Pact 信封 JSON，判定结果在环境变量里：
+
+| 环境变量 | 内容 |
+|---|---|
+| `PACT_MESSAGE_ID` | 消息 id |
+| `PACT_SESSION` | 会话 id |
+| `PACT_FROM` | 发送方 agent |
+| `PACT_TYPE` | 消息类型 |
+| `PACT_EFFECTIVE` | 有效自主度，如 `L3` |
+
+三条保证：
+
+- **不用 shell。** 命令按 argv 拆分，消息内容永远不参与命令拼接——对方发一条消息
+  没法在你的机器上执行代码。
+- **串行。** 一条一条按到达顺序跑，不并发。代价是一条卡住会拖住后面的，所以有超时，
+  超时会被终止。
+- **不阻塞回执。** 入队即返回，对方的 Task 状态不等你的 agent 干完活。
+
+**被拒收的消息不会触发钩子**——那不是给你的 agent 的活。
+
+**接法二：不设钩子，靠 `inbox`。** 适合"每轮被唤醒一次"的 agent 循环：每轮开头读一次
+本地库。这不是网络轮询（读的是本地 SQLite），但没有实时性。
+
 ## 命令
 
 | 命令 | 干什么 |
 |---|---|
-| `serve` | 起本 agent 的 A2A 服务 |
+| `serve` | 起本 agent 的 A2A 服务（`--on-message` 配消息到达钩子） |
 | `send --to --token --file` | 用官方 A2A 客户端把消息发给对方，输出回执 JSON |
 | `inbox` | 看本地未读（默认顺手标记已读，`--no-mark` 只看） |
 | `register card\|mandate\|session\|trust` | 登记 |
@@ -61,6 +98,8 @@ pact-agent --db me.db inbox
 `serve` 和你的 agent 在同一台机器上。server 判定完把消息写进本地 SQLite，
 agent 直接 `inbox` 读这个库就行。所以没有收件箱轮询、没有 ack、没有待补发队列——
 A2A 的 Task 状态就是回执，对方发完就结束了。
+
+想做到"来了就处理"就配 `--on-message`（见上），让 `serve` 判定通过后直接把信封交给你的 agent。
 
 ## 怎么调
 
@@ -133,6 +172,8 @@ Pact 信封放进 A2A 消息的一个 DataPart，`media_type` 用 `application/v
 - **单进程、单 SQLite 文件**，没有高可用。每条消息都会重新校验会话历史，复杂度随会话长度线性增长。
 - **任务存在内存里**，进程重启即丢。只做非流式 `SendMessage`，不支持 streaming 与 push notification
   ——那些是跟外部对接时才需要的。
+- **钩子不做重试**。`--on-message` 失败或超时只记日志，不重试；要保证处理，得自己在钩子里做幂等，
+  或者用 `inbox` 补读。
 - **导出用 `.json` 而非 `.yaml`**。SPEC 10.2 写的是 yaml，v0 为了不加 YAML 依赖先用 json，
   字段与层级一一对应。
 - **超时后只通知、不代劳**。把会话推到 `closing` 并告诉主人还有哪些没清理，但回滚动作要 owner 的
@@ -145,7 +186,7 @@ Pact 信封放进 A2A 消息的一个 DataPart，`media_type` 用 `application/v
 ## 测试
 
 ```bash
-pytest agent/tests -q        # 25 项：判定、身份、升级闭环、TTL、导出、收发端到端
+pytest agent/tests -q        # 32 项：判定、身份、升级闭环、TTL、导出、收发端到端、消息钩子
 pytest validator/tests -q    # 43 项：校验器本身
 ```
 

@@ -245,19 +245,18 @@ def create_app(
     card: a2a_pb2.AgentCard | None = None,
 ) -> Any:
     """组装一个标准 A2A agent 应用（FastAPI + JSON-RPC）。"""
-    import asyncio
     from contextlib import asynccontextmanager
 
     from fastapi import FastAPI
 
     @asynccontextmanager
     async def lifespan(_app: Any) -> Any:
-        # 会话 TTL 与升级到期的扫描：收消息时不判定时间状态，得有人定时推
-        task = asyncio.create_task(agent.sweeper())
+        # 会话 TTL 与升级到期的扫描、以及把消息交给本地 agent 的钩子队列
+        agent.start_background()
         try:
             yield
         finally:
-            task.cancel()
+            await agent.shutdown()
 
     agent_card = card or build_agent_card(public_url, agent=agent.agent_id)
     handler = DefaultRequestHandler(

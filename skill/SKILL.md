@@ -40,9 +40,14 @@ pact-agent --db me.db inbox
    先修正再发，**不要换个 id 把同一条重发一遍**。`AUTH_REQUIRED` 是令牌无效或已吊销，找主人要新的。
 2. **规则仍然由你算。** `COMPLETED` 只代表对方那边没拦，不代表动作该做。发出前照上面「每发一条消息」
    的七步自己过一遍。
-3. **收。** `inbox` 读的是本机 `serve` 写进 SQLite 的未读消息，输出
-   `{"count":N,"messages":[...]}`，每条带 `verdict` 和 `reasons`。默认顺手标记已读，
-   `--no-mark` 只看不标。
+3. **收。** 两条路，看你这边的 `serve` 有没有配 `--on-message`：
+   - **配了钩子**：消息判定通过时你会被直接叫醒，信封在 stdin（一个 Pact 信封 JSON），
+     `PACT_MESSAGE_ID` / `PACT_SESSION` / `PACT_TYPE` / `PACT_EFFECTIVE` 在环境变量里。
+     **被拒收的消息不会触发钩子**，那不是你的活。钩子串行执行，一条卡住会拖住后面的。
+   - **没配钩子**：用 `inbox` 读本机 `serve` 写进 SQLite 的未读消息，输出
+     `{"count":N,"messages":[...]}`，每条带 `verdict` 和 `reasons`。默认顺手标记已读，
+     `--no-mark` 只看不标。这是读本地文件，不是网络轮询。
+   - 两种都建议在你处理完后确认一下没漏：`inbox --no-mark`。
 4. **去重。** 每条消息有唯一 `id`，同一 id 对方只会收一次；但你自己在处理途中崩了重跑时，
    要按 `id` 确认没重复执行动作。
 5. **超时。** 会话过 TTL 后对方把状态推到 `closing`，动作类消息一律拒收；唯一例外是回滚未完成的

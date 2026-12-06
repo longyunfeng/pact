@@ -38,6 +38,7 @@ class Agent:
         webhook_format: str = "json",
         webhook_secret: str | None = None,
         sweep_interval: float = 10.0,
+        hook: Any | None = None,
     ) -> None:
         self.store = store
         self.bridge = bridge
@@ -46,6 +47,9 @@ class Agent:
         self.webhook_format = webhook_format
         self.webhook_secret = webhook_secret
         self.sweep_interval = sweep_interval
+        # 判定通过后把信封交给本地 agent 的钩子（hook.HookRunner）。不设就只写库，
+        # 由 agent 自己读 inbox。
+        self.hook = hook
         self.sweeper_task: asyncio.Task[None] | None = None
 
     # ------------------------------------------------------------------
@@ -108,6 +112,9 @@ class Agent:
                 mine, msg.get("on_behalf_of", ""), msg.get("class", "handshake"), kind="sent"
             )
         await self._after_accept(msg, identity)
+        # 对方等的是「收没收到、判没判过」，不是「你的 agent 干完活了」，所以只入队不等待
+        if self.hook is not None:
+            self.hook.submit(msg, verdict.effective)
         return {
             "id": msg_id,
             "accepted": True,
@@ -237,3 +244,17 @@ class Agent:
         if self.sweeper_task and not self.sweeper_task.done():
             self.sweeper_task.cancel()
         self.sweeper_task = None
+
+    def start_background(self) -> None:
+        """起后台任务：定时扫描 + 钩子队列。"""
+        if self.sweeper_task is None or self.sweeper_task.done():
+            self.sweeper_task = asyncio.create_task(self.sweeper())
+        if self.hook is not None:
+            self.hook.start()
+
+    async def shutdown(self) -> None:
+        """优雅停机：停扫描，等钩子把已入队的消息处理完。"""
+        self.stop()
+        if self.hook is not None:
+            await self.hook.drain()
+            await self.hook.stop()

@@ -1,42 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 344" role="img" aria-label="协议栈自上而下：MCP 宿主接入、Pact 协作语义、A2A 传输、承载适配">
-  <title>Pact 在协议栈里的位置</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" role="img" aria-label="MCP 在单个 agent 内部（调工具），Pact 在 agent 之间（定承诺），两者平行、互不依赖">
+  <title>MCP 与 Pact 是平行的两层</title>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif; }
   </style>
 
   <!-- 自带底色，不依赖页面主题 -->
-  <rect x="4" y="4" width="752" height="336" rx="14" fill="#ffffff" stroke="#c4c4bf" stroke-width="1.5"/>
+  <rect x="4" y="4" width="752" height="392" rx="14" fill="#ffffff" stroke="#c4c4bf" stroke-width="1.5"/>
+
+  <!-- 左栏：单个 agent 内部 -->
+  <text x="32" y="42" font-size="15" font-weight="700" fill="#5c5c58">单个 agent 内部</text>
+
+  <rect x="32" y="58" width="200" height="46" fill="none" stroke="#c4c4bf" stroke-width="1.5"/>
+  <text x="132" y="87" font-size="16" font-weight="600" text-anchor="middle" fill="#111111">宿主运行时</text>
+
+  <line x1="132" y1="104" x2="132" y2="122" stroke="#111111" stroke-width="1.5"/>
+  <path d="M128 118 L132 124 L136 118 Z" fill="#111111"/>
+
+  <rect x="32" y="124" width="200" height="46" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="132" y="153" font-size="17" font-weight="700" text-anchor="middle" fill="#111111">MCP</text>
+
+  <line x1="132" y1="170" x2="132" y2="188" stroke="#111111" stroke-width="1.5"/>
+  <path d="M128 184 L132 190 L136 184 Z" fill="#111111"/>
+
+  <rect x="32" y="190" width="200" height="46" fill="none" stroke="#c4c4bf" stroke-width="1.5"/>
+  <text x="132" y="219" font-size="16" font-weight="600" text-anchor="middle" fill="#111111">工具 · 上下文</text>
+
+  <text x="32" y="262" font-size="14" fill="#5c5c58">让 agent 能干活</text>
+  <text x="32" y="284" font-size="14" fill="#5c5c58">Pact 不参与这一栏</text>
+
+  <line x1="264" y1="28" x2="264" y2="300" stroke="#c4c4bf" stroke-width="1.5"/>
+
+  <!-- 右栏：agent 之间 -->
+  <text x="292" y="42" font-size="15" font-weight="700" fill="#5c5c58">agent 之间</text>
+
+  <rect x="292" y="128" width="96" height="72" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="340" y="170" font-size="16" font-weight="700" text-anchor="middle" fill="#111111">Agent A</text>
+
+  <rect x="632" y="128" width="96" height="72" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="680" y="170" font-size="16" font-weight="700" text-anchor="middle" fill="#111111">Agent B</text>
 
   <!-- Pact 那一层整条填黄 -->
-  <rect x="32" y="88" width="696" height="56" fill="#ffe600"/>
+  <rect x="416" y="112" width="188" height="46" fill="#ffe600"/>
+  <text x="510" y="134" font-size="16" font-weight="700" text-anchor="middle" fill="#111111">Pact 协作语义</text>
+  <text x="510" y="152" font-size="12" text-anchor="middle" fill="#111111">能答应什么、算不算数</text>
 
-  <rect x="32" y="32" width="696" height="224" fill="none" stroke="#c4c4bf" stroke-width="1.5"/>
-  <line x1="32" y1="88" x2="728" y2="88" stroke="#c4c4bf" stroke-width="1.5"/>
-  <line x1="32" y1="144" x2="728" y2="144" stroke="#c4c4bf" stroke-width="1.5"/>
-  <line x1="32" y1="200" x2="728" y2="200" stroke="#c4c4bf" stroke-width="1.5"/>
-  <line x1="176" y1="32" x2="176" y2="256" stroke="#c4c4bf" stroke-width="1.5"/>
+  <rect x="416" y="170" width="188" height="46" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="510" y="192" font-size="16" font-weight="700" text-anchor="middle" fill="#111111">A2A 传输</text>
+  <text x="510" y="210" font-size="12" text-anchor="middle" fill="#5c5c58">消息怎么送达对方</text>
 
-  <!-- 第 1 层：MCP -->
-  <text x="52" y="68" font-size="22" font-weight="700" fill="#111111">MCP</text>
-  <text x="200" y="56" font-size="16" font-weight="600" fill="#5c5c58">宿主接入</text>
-  <text x="200" y="78" font-size="15" fill="#5c5c58">Agent 怎么调工具、读写上下文</text>
+  <line x1="388" y1="135" x2="416" y2="135" stroke="#111111" stroke-width="1.5"/>
+  <line x1="604" y1="135" x2="632" y2="135" stroke="#111111" stroke-width="1.5"/>
+  <line x1="388" y1="193" x2="416" y2="193" stroke="#111111" stroke-width="1.5"/>
+  <line x1="604" y1="193" x2="632" y2="193" stroke="#111111" stroke-width="1.5"/>
 
-  <!-- 第 2 层：Pact -->
-  <text x="52" y="124" font-size="22" font-weight="700" fill="#111111">Pact</text>
-  <text x="112" y="122" font-size="12" font-weight="700" fill="#111111" opacity="0.6">本仓库</text>
-  <text x="200" y="112" font-size="16" font-weight="700" fill="#111111">协作语义</text>
-  <text x="200" y="134" font-size="15" fill="#111111">能替主人答应什么、对外说什么、答应了算不算数</text>
+  <text x="292" y="262" font-size="14" fill="#5c5c58">让 agent 的承诺算数</text>
+  <text x="292" y="284" font-size="14" font-weight="700" fill="#111111">Pact 只补这一栏</text>
 
-  <!-- 第 3 层：A2A -->
-  <text x="52" y="180" font-size="22" font-weight="700" fill="#111111">A2A</text>
-  <text x="200" y="168" font-size="16" font-weight="600" fill="#5c5c58">传输</text>
-  <text x="200" y="190" font-size="15" fill="#5c5c58">消息怎么送达对方、任务状态怎么流转</text>
+  <line x1="32" y1="312" x2="728" y2="312" stroke="#c4c4bf" stroke-width="1.5"/>
 
-  <!-- 第 4 层：承载 -->
-  <text x="52" y="236" font-size="22" font-weight="700" fill="#111111">承载</text>
-  <text x="200" y="224" font-size="16" font-weight="600" fill="#5c5c58">通道适配</text>
-  <text x="200" y="246" font-size="15" fill="#5c5c58">飞书 · 共享 git 目录 · HTTP</text>
-
-  <text x="32" y="288" font-size="16" fill="#5c5c58">A2A 让两个 Agent 能对话，MCP 让 Agent 能干活。</text>
-  <text x="32" y="314" font-size="16" font-weight="700" fill="#111111">中间那一层没人管 —— Pact 管。</text>
+  <text x="32" y="342" font-size="16" fill="#5c5c58">MCP 在 agent 内部，Pact 在 agent 之间。</text>
+  <text x="32" y="368" font-size="16" font-weight="700" fill="#111111">两者平行，互不依赖 —— Pact 不跑在 MCP 之上。</text>
 </svg>

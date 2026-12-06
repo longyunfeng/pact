@@ -24,9 +24,11 @@ Pact 规定 Agent 之间协作时**能替主人答应什么、能对外说什么
 
 ## 它在协议栈里的位置
 
-<img src="docs/stack.svg" alt="协议栈：MCP 宿主接入、Pact 协作语义、A2A 传输、承载适配" width="100%">
+<img src="docs/stack.svg" alt="MCP 在单个 agent 内部（调工具），Pact 在 agent 之间（定承诺），两者平行、互不依赖" width="100%">
 
 A2A 让两个 Agent 能对话，MCP 让 Agent 能干活。但「对方 bot 说『这个不算缺陷』，我能直接采信吗」——A2A 不管，MCP 也不管。Pact 管。
+
+两者是**平行**的：MCP 在单个 agent 内部（宿主调工具），Pact 在 agent 之间（约定能答应什么）。Pact 不跑在 MCP 之上，也不依赖它。
 
 ## 30 秒跑一遍
 
@@ -116,17 +118,20 @@ pact-validate \
 ```bash
 pip install -e "validator[test]" -e "agent[test]"
 
-# 接收方：登记、签令牌、起服务
+# 接收方：登记、签令牌、起服务（--on-message 让消息到了直接唤醒本地 agent）
 pact-agent --db me.db register session --file examples/qa-session/session.json
 pact-agent --db me.db admin issue-token --principal feishu:ou_bob --agent bot:bob-qa
-pact-agent --db me.db serve --agent bot:alice-backend --port 9101 --public-url http://10.0.0.5:9101
+pact-agent --db me.db serve --agent bot:alice-backend --port 9101 --public-url http://10.0.0.5:9101 \
+  --on-message "python3 wake-agent.py"
 
 # 发送方
 pact-agent --db me.db send  --to http://10.0.0.5:9101 --token "$ALICE_GAVE_ME" --file m01.json
-pact-agent --db me.db inbox   # 读本地未读
+pact-agent --db me.db inbox   # 补读：漏了钩子或想确认时用
 ```
 
-JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供。这一层只做 A2A 没有的事：把 Pact 信封从 DataPart 取出来判定。消息以 A2A 请求到达即视为送达，Task 状态就是回执——所以没有收件箱轮询，也没有 ack。
+JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供。这一层只做 A2A 没有的事：把 Pact 信封从 DataPart 取出来判定。消息以 A2A 请求到达即视为送达，Task 状态就是回执——所以没有网络轮询，也没有 ack。
+
+**消息到了怎么叫醒本地 agent**：`serve` 判定通过后执行 `--on-message` 指定的命令，信封走 stdin、判定结果走环境变量（`PACT_MESSAGE_ID` / `PACT_SESSION` / `PACT_TYPE` / `PACT_EFFECTIVE`）。命令按 argv 拆分、不走 shell，消息内容不参与命令拼接；串行执行、超时终止、不阻塞对方的回执；被拒收的消息不触发。不配钩子就靠 `inbox` 读本地库。
 
 细节与已知限制见 [`agent/README.md`](./agent/README.md)，规范见 [SPEC §10.3](./SPEC.md)。
 

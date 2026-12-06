@@ -71,6 +71,15 @@ def cmd_serve(args: argparse.Namespace) -> int:
     )
     from .a2a_server import create_app
 
+    hook = None
+    if args.on_message:
+        from .hook import HookRunner
+
+        try:
+            hook = HookRunner(args.on_message, args.on_message_timeout)
+        except ValueError as exc:
+            raise SystemExit(f"--on-message 无效：{exc}") from None
+
     store = open_store(args)
     bridge = Bridge(resolve_schemas(args.schemas))
     agent = Agent(
@@ -81,6 +90,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         webhook_format=args.webhook_format,
         webhook_secret=args.webhook_secret,
         sweep_interval=args.sweep_interval,
+        hook=hook,
     )
     app = create_app(
         agent,
@@ -329,6 +339,17 @@ def _add_serve_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--webhook-secret", default=None, help="飞书机器人加签密钥")
     parser.add_argument(
         "--sweep-interval", type=float, default=10.0, help="扫描会话 TTL 与升级到期的间隔（秒）"
+    )
+    parser.add_argument(
+        "--on-message",
+        default=None,
+        help="判定通过后执行的本地命令，信封从 stdin 传入（agent 就不用轮询 inbox）",
+    )
+    parser.add_argument(
+        "--on-message-timeout",
+        type=float,
+        default=300.0,
+        help="on-message 命令的超时（秒），超时会被终止",
     )
     parser.add_argument("--log-level", default="info")
 
