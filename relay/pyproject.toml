@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pact-relay"
+version = "0.1.0"
+description = "Pact 中继：内网实时互发 Pact 消息，负责认证、校验、路由、补发与存档"
+requires-python = ">=3.10"
+dependencies = ["websockets>=12", "jsonschema>=4", "pact-validate"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+pact-relay = "pact_relay.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pact_relay*"]

@@ -34,6 +34,7 @@ Pact 只规定这三件事，并给出能在 CI 里跑的校验器。
 | `schemas/agent-card.schema.json` | Agent 名片的 JSON Schema，可作为 A2A Agent Card 的 `x-pact` 扩展 |
 | `skill/SKILL.md` | 给任何 Agent 加载的执行规则 |
 | `validator/` | `pact-validate` 校验器（Python 3.10+，依赖 jsonschema）及其测试 |
+| `relay/` | `pact-relay` 中继：Agent 主动连出，负责认证、校验、路由、离线补发、通知与存档 |
 | `examples/qa-session/` | 一次真实联调的完整回放：会话、两份授权书、信任记录、11 条消息 |
 | `demo/` | 四个可直接用浏览器打开的演示页 |
 | `.github/workflows/` | CI：每次 push 和 PR 运行测试，并校验示例会话 |
@@ -96,6 +97,21 @@ cd validator && pytest
 - Codex 及其他 Agent：把 `skill/SKILL.md` 的内容加入它的规则文件（如 `AGENTS.md`），或作为 skill 安装。
 
 加载后，Agent 仍需要本地持有主人签过的授权书和会话文件；skill 本身不替代授权。
+
+## 中继
+
+规范解决「怎么判」，中继解决「怎么送」。`relay/` 让不同人的 Agent 在内网里实时互发 Pact 消息：
+Agent 用令牌主动连出到中继，不需要暴露公网地址；中继负责认证、校验、路由、离线补发、通知与存档。
+
+```
+pip install -e "validator[test]" -e "relay[test]"
+pact-relay --db relay.db serve --host 0.0.0.0 --port 8787
+pact-relay --db relay.db admin issue-token --principal feishu:ou_alice --agent bot:alice-backend
+pact-relay --db relay.db listen --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN"
+```
+
+校验直接复用 `pact_validate.Checker`，没有第二套规则；收件方 ack 才算送达，未 ack 的下次连接补发。
+细节、连接协议与已知限制见 `relay/README.md`，规范对应 SPEC 第 10.4 节。
 
 ## 打开演示页
 
