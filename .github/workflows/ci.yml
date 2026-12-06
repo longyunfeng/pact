@@ -70,12 +70,25 @@ jobs:
           pact-agent --db /tmp/alice.db serve --agent bot:alice-backend \
             --host 127.0.0.1 --port 9101 --public-url http://127.0.0.1:9101 \
             --schemas . --log-level warning &
+          SERVER=$!
           sleep 3
 
+          # send 只发 A2A 请求、不解析 schema，所以没有 --schemas
           pact-agent --db /tmp/bob.db send \
             --to http://127.0.0.1:9101 --token "$(cat /tmp/bob.token)" \
-            --file /tmp/m01.json --schemas .
+            --file /tmp/m01.json
 
-          # alice 那边应该读到一条未读
-          pact-agent --db /tmp/alice.db inbox --no-mark | head -20
-          kill %1
+          # alice 那边必须有一条已判定的未读，没有就是哪里断了
+          python - <<'PY'
+          import json, subprocess
+          out = subprocess.run(
+              ["pact-agent", "--db", "/tmp/alice.db", "inbox", "--no-mark"],
+              capture_output=True, text=True, check=True,
+          ).stdout
+          data = json.loads(out)
+          assert data["count"] == 1, data
+          assert data["messages"][0]["verdict"] == "accepted", data
+          print("冒烟通过：alice 收到", data["messages"][0]["id"])
+          PY
+
+          kill $SERVER
