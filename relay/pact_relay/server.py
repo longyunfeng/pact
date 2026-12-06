@@ -168,65 +168,42 @@ class Relay:
     # ------------------------------------------------------------------
     # 发消息
     # ------------------------------------------------------------------
-    async def _handle_send(
-        self, websocket: Any, identity: auth.Identity, data: dict[str, Any]
-    ) -> None:
-        msg = data.get("message")
-        if not isinstance(msg, dict):
-            await self._send(websocket, {"op": "error", "reason": "message 必须是对象"})
-            return
+    async def process(self, msg: dict[str, Any], identity: auth.Identity) -> dict[str, Any]:
+        """一条消息的全部判定与投递。
 
+        ws 与 A2A 两个接入面共用这一处：身份、会话成员、校验、存档、路由、后续动作
+        都只写一遍，避免两个入口的规则各自漂移。
+        """
         msg_id = str(msg.get("id", ""))
         if not msg_id:
-            await self._send(websocket, {"op": "error", "reason": "消息缺 id"})
-            return
+            return {"error": "消息缺 id"}
 
         size = len(json.dumps(msg, ensure_ascii=False).encode("utf-8"))
         if size > MAX_MESSAGE_BYTES:
             reasons = [f"消息 {size} 字节，超过上限 {MAX_MESSAGE_BYTES} 字节"]
             self.store.append_message(msg, "rejected", reasons)
-            await self._send(
-                websocket,
-                {"op": "ack", "id": msg_id, "accepted": False, "reasons": reasons, "delivered_to": []},
-            )
-            return
+            return self._rejected(msg_id, reasons)
 
         if self.store.message_exists(msg_id):
-            await self._send(
-                websocket,
-                {"op": "ack", "id": msg_id, "accepted": False, "reasons": ["重复的消息 id"], "delivered_to": []},
-            )
-            return
+            return self._rejected(msg_id, ["重复的消息 id"])
 
         reasons = auth.identity_reasons(msg, identity, self.store)
         if reasons:
             self.store.append_message(msg, "rejected", reasons)
-            await self._send(
-                websocket,
-                {"op": "ack", "id": msg_id, "accepted": False, "reasons": reasons, "delivered_to": []},
-            )
-            return
+            return self._rejected(msg_id, reasons)
 
         session_id = msg.get("session")
         session = self.store.session(session_id) if session_id else None
         if session_id and session is None:
             reasons = [f"会话未登记：{session_id}，先用 register session 登记"]
             self.store.append_message(msg, "rejected", reasons)
-            await self._send(
-                websocket,
-                {"op": "ack", "id": msg_id, "accepted": False, "reasons": reasons, "delivered_to": []},
-            )
-            return
+            return self._rejected(msg_id, reasons)
 
         if session is not None:
             reasons = self._membership_reasons(msg, session)
             if reasons:
                 self.store.append_message(msg, "rejected", reasons)
-                await self._send(
-                    websocket,
-                    {"op": "ack", "id": msg_id, "accepted": False, "reasons": reasons, "delivered_to": []},
-                )
-                return
+                return self._rejected(msg_id, reasons)
 
         history = self.store.messages(session_id, only_accepted=True) if session_id else []
         mandates = self.store.mandate_map(session) if session else {}
@@ -238,26 +215,35 @@ class Relay:
         if not verdict.accepted:
             self.store.append_message(msg, "rejected", verdict.reasons)
             log.info("拒收 %s：%s", msg_id, "；".join(verdict.reasons))
-            await self._send(
-                websocket,
-                {"op": "ack", "id": msg_id, "accepted": False, "reasons": verdict.reasons, "delivered_to": []},
-            )
-            return
+            return self._rejected(msg_id, verdict.reasons)
 
         self.store.append_message(msg, "accepted", [])
         delivered_to = await self._fanout(msg)
         await self._after_accept(msg, identity)
-        await self._send(
-            websocket,
-            {
-                "op": "ack",
-                "id": msg_id,
-                "accepted": True,
-                "reasons": [],
-                "effective": verdict.effective,
-                "delivered_to": delivered_to,
-            },
-        )
+        return {
+            "id": msg_id,
+            "accepted": True,
+            "reasons": [],
+            "effective": verdict.effective,
+            "delivered_to": delivered_to,
+        }
+
+    @staticmethod
+    def _rejected(msg_id: str, reasons: list[str]) -> dict[str, Any]:
+        return {"id": msg_id, "accepted": False, "reasons": reasons, "delivered_to": []}
+
+    async def _handle_send(
+        self, websocket: Any, identity: auth.Identity, data: dict[str, Any]
+    ) -> None:
+        msg = data.get("message")
+        if not isinstance(msg, dict):
+            await self._send(websocket, {"op": "error", "reason": "message 必须是对象"})
+            return
+        result = await self.process(msg, identity)
+        if "error" in result:
+            await self._send(websocket, {"op": "error", "reason": result["error"]})
+            return
+        await self._send(websocket, {"op": "ack", **result})
 
     def _membership_reasons(self, msg: dict[str, Any], session: dict[str, Any]) -> list[str]:
         """中继额外检查：收发双方都必须是会话参与者，且会话未关闭。"""

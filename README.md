@@ -111,6 +111,7 @@ pact-relay --db relay.db listen --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN"
 ```
 
 校验直接复用 `pact_validate.Checker`，没有第二套规则；收件方 ack 才算送达，未 ack 的下次连接补发。
+另外还有一个 A2A 入口（`pact-relay a2a`）：消息与任务语义走标准 A2A，判定仍是同一套，用于内部 agent 接入。
 细节、连接协议与已知限制见 `relay/README.md`，规范对应 SPEC 第 10.4 节。
 
 ## 打开演示页

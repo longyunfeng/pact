@@ -210,6 +210,9 @@ proposed ──各主人签名──▶ running ──escalate──▶ paused �
 - Agent 名片作为 A2A Agent Card 的 `x-pact` 扩展发布。
 - 一个 Pact 会话对应一个 A2A context，每条 Pact 消息作为 A2A Message 的一个 DataPart，`mediaType` 为 `application/vnd.pact.message+json`。
 - A2A 只负责送达，Pact 的授权、自主度、信任规则照常生效。
+- 中继已提供 A2A 入口（`pact-relay a2a`）：Pact 信封放在 `application/vnd.pact.message+json` 的 DataPart 里，
+  判定结果放在 `application/vnd.pact.verdict+json` 里。v0 只做非流式的 `SendMessage`，作为内部接入方式，
+  不承担对外互操作。
 
 ### 10.4 中继
 

@@ -11,6 +11,8 @@ dependencies = ["websockets>=12", "jsonschema>=4", "pact-validate"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+# A2A 入口：JSON-RPC over HTTP，用官方 SDK，不自造传输
+a2a = ["a2a-sdk[http-server]>=1.4", "fastapi>=0.110", "uvicorn>=0.27"]
 
 [project.scripts]
 pact-relay = "pact_relay.cli:main"

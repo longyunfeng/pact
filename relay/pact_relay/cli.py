@@ -1,6 +1,7 @@
 """pact-relay 命令行。
 
-  pact-relay serve                     起中继
+  pact-relay serve                     起中继（WebSocket，agent 主动连出）
+  pact-relay a2a                       起中继的 A2A 入口（JSON-RPC over HTTP）
   pact-relay admin issue-token         签发令牌
   pact-relay admin trust-set           主人确认后调整信任等级
   pact-relay register card|mandate|session
@@ -89,6 +90,36 @@ def cmd_serve(args: argparse.Namespace) -> int:
         log.info("中继已停止")
     finally:
         store.close()
+    return 0
+
+
+def cmd_a2a(args: argparse.Namespace) -> int:
+    """用 A2A（JSON-RPC over HTTP）对外提供同一套校验与路由。"""
+    logging.basicConfig(
+        level=getattr(logging, args.log_level.upper(), logging.INFO),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    from .a2a_gateway import create_app
+
+    store = open_store(args)
+    bridge = Bridge(resolve_schemas(args.schemas))
+    relay = Relay(
+        store,
+        bridge,
+        webhook_url=args.webhook,
+        webhook_format=args.webhook_format,
+        webhook_secret=args.webhook_secret,
+        sweep_interval=args.sweep_interval,
+    )
+    app = create_app(relay, args.public_url or f"http://{args.host}:{args.port}")
+    try:
+        import uvicorn
+    except ImportError as exc:
+        raise SystemExit(
+            'A2A 入口需要额外依赖：pip install "a2a-sdk[http-server]" fastapi uvicorn'
+        ) from exc
+    log.info("pact-relay A2A 入口：http://%s:%s（Agent Card: /.well-known/agent-card.json）", args.host, args.port)
+    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
     return 0
 
 
@@ -299,6 +330,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve.add_argument("--log-level", default="info")
     serve.set_defaults(func=cmd_serve)
+
+    a2a = sub.add_parser("a2a", help="用 A2A（JSON-RPC over HTTP）提供同一套校验与路由")
+    a2a.add_argument("--host", default="127.0.0.1")
+    a2a.add_argument("--port", type=int, default=8788)
+    a2a.add_argument("--public-url", default=None, help="写进 Agent Card 的对外地址")
+    a2a.add_argument("--schemas", default=None)
+    a2a.add_argument("--webhook", default=None)
+    a2a.add_argument("--webhook-format", choices=["json", "feishu"], default="json")
+    a2a.add_argument("--webhook-secret", default=None)
+    a2a.add_argument("--sweep-interval", type=float, default=10.0)
+    a2a.add_argument("--log-level", default="info")
+    a2a.set_defaults(func=cmd_a2a)
 
     admin = sub.add_parser("admin", help="运维命令")
     admin_sub = admin.add_subparsers(dest="admin_command", required=True)

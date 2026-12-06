@@ -47,6 +47,39 @@ pact-relay --db relay.db send   --url ws://127.0.0.1:8787 --token "$BOB_TOKEN" -
 | `register card\|mandate\|session\|trust --file` | 登记名片、授权书、会话、信任基线 |
 | `export --session --out` | 按 SPEC 10.2 导出会话目录 |
 
+## A2A 入口（内部接口）
+
+除了 WebSocket，中继还有一个 A2A 入口：用标准 A2A 的消息与任务语义对外提供**同一套**校验与路由。
+传输、JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供，我们只加三块：取信封、身份、判定回执。
+
+```bash
+pip install -e "relay[a2a]"
+pact-relay --db relay.db a2a --host 127.0.0.1 --port 8788 --public-url http://10.0.0.5:8788
+
+curl http://127.0.0.1:8788/.well-known/agent-card.json   # Agent Card，带 x-pact 扩展
+```
+
+调用时把 Pact 信封放进 DataPart，`media_type` 用 `application/vnd.pact.message+json`，
+身份用 `X-Pact-Token` 头（与 WebSocket 入口是同一批令牌）：
+
+```json
+{
+  "jsonrpc": "2.0", "id": "1", "method": "SendMessage",
+  "params": {"message": {
+    "messageId": "a1", "role": "ROLE_USER",
+    "parts": [{"data": { "pact": "0", "id": "m01", "...": "..." },
+               "mediaType": "application/vnd.pact.message+json"}]
+  }}
+}
+```
+
+需要带 `A2A-Version: 1.0` 头（v1.0 的方法名是 `SendMessage`，不是 v0.3 的 `message/send`）。
+回执是一个 Task：`TASK_STATE_COMPLETED` 表示通过、`TASK_STATE_REJECTED` 表示拒收，
+拒收原因和有效自主度放在 `application/vnd.pact.verdict+json` 的 DataPart 里。
+
+**定位**：这是内部 agent 接中继的一种方式，不是对外互操作面。v0 只做非流式 `SendMessage`，
+不支持 streaming、push notification 和跨版本兼容——那些是跟外部对接时才需要的东西。
+
 ## 连接协议
 
 一条 WebSocket 长连接，逐行 JSON。
@@ -110,7 +143,8 @@ pact-relay --db relay.db send   --url ws://127.0.0.1:8787 --token "$BOB_TOKEN" -
 - **超时后只通知、不代劳**。中继把会话推到 `closing` 并告诉主人还有哪些没清理，但回滚动作要 owner 的
   Agent 自己发；中继不会替谁执行 `undo`。
 - **催办只发一次**。升级过期时推一次通知就标成 `expired`，不反复催，也没有退避重试。
-- **扫描是轮询**。每 10 秒扫一次会话与升级的时间状态，不是精确的定时器，最坏晚 10 秒。
+- **扫描是轮询**。每 10 秒扫一次会话与升级的时间状态，不是精确的定时器，最晚可能延迟 10 秒。
+- **A2A 入口只做非流式**。任务存在内存里，进程重启即丢；不支持 streaming 与 push notification。
 - **不校验外部系统**。中继只校验协议层，不碰飞书、SLS 等外部系统的鉴权。
 - **信任的「原样放行」只能看到中继自己的事件**。主人在别处改了草稿又发一遍，中继看不出来。
 
