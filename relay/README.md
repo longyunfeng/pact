@@ -28,12 +28,25 @@ pact-relay --db relay.db register mandate --file examples/qa-session/mandate-bob
 pact-relay --db relay.db register trust   --file examples/qa-session/trust.json
 
 # 4. 一方收，一方发
-pact-relay --db relay.db listen --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN"
+pact-relay --db relay.db pull   --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN" --wait 0.5
 pact-relay --db relay.db send   --url ws://127.0.0.1:8787 --token "$BOB_TOKEN" --file m01.json
 ```
 
-`send` 打印中继返回的 ack，包含是否通过、有效自主度和实际投给了谁；`listen` 每收到一条就输出一行 JSON，
-并自动回 ack（`--no-ack` 可以只打印不确认，用来观察补发）。
+`send` 打印中继返回的 ack，包含是否通过、有效自主度和实际投给了谁。
+收消息有两个命令：`pull` 拉一轮就退出，适合"被唤醒一次干一轮"的 agent；`listen` 常驻，
+每收到一条就输出一行 JSON。两者都自动回 ack（`--no-ack` 只打印不确认，用来观察补发）。
+
+## 客户端命令
+
+| 命令 | 用途 |
+|---|---|
+| `send --file <信封.json>` | 发一条或一批，打印 ack；有一条被拒就退出码 1 |
+| `pull [--wait 0.5]` | 拉一轮未读就退出，输出 `{"count":N,"messages":[...]}` |
+| `listen` | 常驻收，断线自动重连，逐行输出 JSON |
+| `trust` | 看信任记录 |
+
+以 `#` 开头的行是给人看的状态（连接身份、待补发条数），走 stderr，不混进 stdout 的 JSON。
+连不上中继或令牌无效时直接给一行错误并退出，不甩栈——agent 每轮都调它，栈太吵。
 
 ## 运维命令
 
@@ -151,8 +164,8 @@ curl http://127.0.0.1:8788/.well-known/agent-card.json   # Agent Card，带 x-pa
 ## 测试
 
 ```bash
-pytest relay/tests -q          # 中继：认证、冒充、离线补发、ack、拒收不转发、TTL、导出
-pytest validator/tests -q      # 校验器：原有 38 项 + 超时后回滚豁免 5 项
+pytest relay/tests -q          # 中继 25 项：认证、冒充、离线补发、ack、拒收不转发、TTL、导出、CLI 拉取
+pytest validator/tests -q      # 校验器 43 项：原有 38 项 + 超时后回滚豁免 5 项
 ```
 
 中继的测试会起真实 WebSocket 服务，用两个客户端跑 `examples/qa-session` 的消息，

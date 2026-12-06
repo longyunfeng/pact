@@ -6,7 +6,8 @@
   pact-relay admin trust-set           主人确认后调整信任等级
   pact-relay register card|mandate|session
   pact-relay send                      发一条或多条消息
-  pact-relay listen                    收消息（断线重连，逐行输出 JSON）
+  pact-relay pull                      拉一次未读就退出（agent 每轮调这个）
+  pact-relay listen                    常驻收消息（断线重连，逐行输出 JSON）
   pact-relay trust                     看信任记录
   pact-relay export                    按 SPEC 10.2 导出会话目录
 """
@@ -15,10 +16,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -227,7 +230,7 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 # ----------------------------------------------------------------------
-# 客户端：send / listen
+# 客户端：send / pull / listen
 # ----------------------------------------------------------------------
 def _client_connect(url: str, token: str) -> Any:
     from websockets.asyncio.client import connect
@@ -243,6 +246,23 @@ async def _hello(ws: Any, token: str) -> dict[str, Any]:
     return reply
 
 
+@contextlib.asynccontextmanager
+async def _connect(url: str, token: str) -> Any:
+    """连上并握手。连不上就给一句人话，不甩栈——agent 每轮都调，栈太吵。"""
+    from websockets.exceptions import WebSocketException
+
+    try:
+        async with _client_connect(url, token) as ws:
+            hello = await _hello(ws, token)
+            print(
+                f"# 已连接，身份 {hello['principal']} / {hello.get('agent')}，待补发 {hello['pending']} 条",
+                file=sys.stderr,
+            )
+            yield ws
+    except (OSError, asyncio.TimeoutError, WebSocketException) as exc:
+        raise SystemExit(f"中继连接失败（{url}）：{exc}") from None
+
+
 def cmd_send(args: argparse.Namespace) -> int:
     payload = read_json(args.file)
     messages = payload if isinstance(payload, list) else payload.get("messages", [payload])
@@ -251,12 +271,7 @@ def cmd_send(args: argparse.Namespace) -> int:
 
     async def main() -> int:
         exit_code = 0
-        async with _client_connect(args.url, args.token) as ws:
-            hello = await _hello(ws, args.token)
-            print(
-                f"# 已连接，身份 {hello['principal']} / {hello.get('agent')}，待补发 {hello['pending']} 条",
-                file=sys.stderr,
-            )
+        async with _connect(args.url, args.token) as ws:
             for msg in messages:
                 await ws.send(json.dumps({"op": "send", "message": msg}, ensure_ascii=False))
                 while True:
@@ -270,6 +285,41 @@ def cmd_send(args: argparse.Namespace) -> int:
                 if not reply.get("accepted"):
                     exit_code = 1
         return exit_code
+
+    return asyncio.run(main())
+
+
+async def pull_once(ws: Any, wait: float, ack: bool = True) -> list[dict[str, Any]]:
+    """在一条已握手的连接上拉一轮，最多等 wait 秒，收到就 ack。"""
+    received: list[dict[str, Any]] = []
+    deadline = time.monotonic() + wait
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
+        except asyncio.TimeoutError:
+            break
+        data = json.loads(raw)
+        if data.get("op") == "message":
+            message = data["message"]
+            received.append(message)
+            if ack:
+                await ws.send(json.dumps({"op": "ack", "id": message["id"]}))
+        elif data.get("op") == "error":
+            print(f"# 错误：{data.get('reason')}", file=sys.stderr)
+    return received
+
+
+def cmd_pull(args: argparse.Namespace) -> int:
+    """拉一次未读消息就退出，适合 agent 每轮调一次，不用常驻 listen。"""
+
+    async def main() -> int:
+        async with _connect(args.url, args.token) as ws:
+            received = await pull_once(ws, args.wait, ack=not args.no_ack)
+        print(json.dumps({"count": len(received), "messages": received}, ensure_ascii=False))
+        return 0
 
     return asyncio.run(main())
 
@@ -385,7 +435,14 @@ def build_parser() -> argparse.ArgumentParser:
     send.add_argument("--file", default="-", help="消息 JSON 文件，- 表示标准输入")
     send.set_defaults(func=cmd_send)
 
-    listen = sub.add_parser("listen", help="收消息")
+    pull = sub.add_parser("pull", help="拉一次未读就退出（agent 每轮调一次用这个）")
+    pull.add_argument("--url", default="ws://127.0.0.1:8787")
+    pull.add_argument("--token", required=True)
+    pull.add_argument("--wait", type=float, default=0.5, help="最多再等多久（秒）")
+    pull.add_argument("--no-ack", action="store_true", help="只打印不确认")
+    pull.set_defaults(func=cmd_pull)
+
+    listen = sub.add_parser("listen", help="常驻收消息")
     listen.add_argument("--url", default="ws://127.0.0.1:8787")
     listen.add_argument("--token", required=True)
     listen.add_argument("--no-ack", action="store_true", help="只打印不确认")

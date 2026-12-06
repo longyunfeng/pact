@@ -107,10 +107,12 @@ Agent 用令牌主动连出到中继，不需要暴露公网地址；中继负�
 pip install -e "validator[test]" -e "relay[test]"
 pact-relay --db relay.db serve --host 0.0.0.0 --port 8787
 pact-relay --db relay.db admin issue-token --principal feishu:ou_alice --agent bot:alice-backend
-pact-relay --db relay.db listen --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN"
+pact-relay --db relay.db pull --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN"   # 拉一轮就退出
+pact-relay --db relay.db listen --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN" # 或常驻收
 ```
 
 校验直接复用 `pact_validate.Checker`，没有第二套规则；收件方 ack 才算送达，未 ack 的下次连接补发。
+收消息两个命令二选一：`pull` 适合「被唤醒一次干一轮」的 agent，`listen` 适合挂后台长连。
 另外还有一个 A2A 入口（`pact-relay a2a`）：消息与任务语义走标准 A2A，判定仍是同一套，用于内部 agent 接入。
 细节、连接协议与已知限制见 `relay/README.md`，规范对应 SPEC 第 10.4 节。
 
