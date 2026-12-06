@@ -207,32 +207,32 @@ proposed ──各主人签名──▶ running ──escalate──▶ paused �
 
 ### 10.3 A2A
 
-- Agent 名片作为 A2A Agent Card 的 `x-pact` 扩展发布。
-- 一个 Pact 会话对应一个 A2A context，每条 Pact 消息作为 A2A Message 的一个 DataPart，`mediaType` 为 `application/vnd.pact.message+json`。
-- A2A 只负责送达，Pact 的授权、自主度、信任规则照常生效。
-- 中继已提供 A2A 入口（`pact-relay a2a`）：Pact 信封放在 `application/vnd.pact.message+json` 的 DataPart 里，
-  判定结果放在 `application/vnd.pact.verdict+json` 里。v0 只做非流式的 `SendMessage`，作为内部接入方式，
-  不承担对外互操作。
+A2A 是 Pact 的传输基底：送达、JSON-RPC、Agent Card 发现、任务状态全部交给 A2A，
+Pact 只在上面加授权、自主度与信任的判定。
 
-### 10.4 中继
-
-中继（relay）是内网里的一种承载：Agent 用令牌主动连出，中继负责认证、校验、路由、补发与存档。
-它的作用不是替代 A2A，而是在还没有 A2A 直连的环境里，让跨人的 Agent 协作今天就能跑。
-
-- **连接**：一条长连接，客户端发 `hello` 带令牌完成认证，之后发 `send`、收 `message`、回 `ack`。
-  离线消息在 `hello` 之后自动补发；也可显式发 `pull` 主动要一次。
-- **认证**：令牌由中继签发，服务端只存哈希，绑定 Agent ID 与主人 ID；纯主人令牌只绑主人。
-  消息的 `from` 与 `on_behalf_of` 必须与令牌一致，否则按身份冒充拒收，不转发。
-- **登记**：会话、授权书、信任记录需先在中继登记；未登记的会话一律拒收。
-- **校验位置**：在中继，直接复用第 12 节的检查清单。不通过的消息只存档、不转发，拒收原因一并记录。
-- **路由与补发**：按 `to` 推送在线连接；离线的排队，连上后按序补发。**收件方 `ack` 才算送达**，
-  未 `ack` 的在下次连接时重发，收件方按消息 `id` 去重。
-- **通知**：`escalate` 通过时推 webhook，通知失败不影响投递；`decide` 用 `in_reply_to` 关闭对应待决。
-- **信任**：按第 8 节计数并给出升级建议，升级必须由主人确认后设置。中继无信任记录时按缺省 L1 处理。
+- **拓扑**：每个 Agent 自己跑一个 A2A server，暴露 `/.well-known/agent-card.json`。对方按卡片发现它、
+  直接 `SendMessage`。没有中心节点，也不要求谁有公网地址——内网可达即可。
+- **消息绑定**：一个 Pact 会话对应一个 A2A context，每条 Pact 消息作为 A2A Message 的一个 DataPart，
+  `mediaType` 为 `application/vnd.pact.message+json`。接收方不改写正文。
+- **回执**：判定结果放在 `application/vnd.pact.verdict+json` 的 DataPart 里，Task 状态即回执——
+  `COMPLETED` 通过、`REJECTED` 拒收、`AUTH_REQUIRED` 令牌缺失或无效。消息以 A2A 请求到达即视为送达，
+  不需要收件箱轮询与 ack。
+- **身份**：令牌放 `X-Pact-Token` 请求头，由接收方签发，服务端只存哈希，绑定 Agent ID 与主人 ID；
+  纯主人令牌只绑主人。消息的 `from` 与 `on_behalf_of` 必须与令牌一致，否则按身份冒充拒收。
+  主人本人发言时 `from` 写 `principal:<主人 ID>`。
+- **登记**：会话、授权书、信任记录需先在接收方登记；未登记的会话一律拒收。
+- **校验位置**：在接收方，直接复用第 12 节的检查清单。不通过的消息只存档、不交给 Agent，
+  拒收原因一并记录。接收方另做三件协议外检查：收发双方必须是会话参与者、会话已关闭时不再收新消息、
+  同一消息 id 不能重复。
+- **通知**：`escalate` 通过时推 webhook，通知失败不影响判定；`decide` 用 `in_reply_to` 关闭对应待决。
+- **信任**：按第 8 节计数并给出升级建议，升级必须由主人确认后设置。无信任记录时按缺省 L1 处理。
 - **存档**：全部消息（含被拒的）落库，可按 10.2 的目录结构导出。
+- **时间状态**：接收方定时扫描——会话过 `expires_at` 推到 `closing`（只放行回滚），
+  临时改动清完进 `closed` 并给主人汇总，升级过 `deadline` 标 `expired` 并再催一次。
 
-v0 的限制：令牌走明文连接，只适合可信内网或前置 TLS 反向代理；中继单进程、单存档文件，
-不做高可用；每条消息重新校验会话历史，复杂度随会话长度线性增长。
+v0 的限制：只做非流式 `SendMessage`，不承担对外互操作（无 streaming、push notification、跨版本兼容）；
+令牌走明文 HTTP，只适合可信内网或前置 TLS 反代；单进程、单存档文件，不做高可用；
+每条消息重新校验会话历史，复杂度随会话长度线性增长。
 
 ---
 

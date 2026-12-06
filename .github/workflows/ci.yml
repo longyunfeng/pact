@@ -28,7 +28,7 @@ jobs:
             --messages examples/qa-session/messages.json \
             --trust examples/qa-session/trust.json
 
-  relay:
+  agent:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -40,17 +40,42 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: 安装中继与依赖
-        run: pip install -e "validator[test]" -e "relay[test]"
+      - name: 安装 agent 与依赖
+        run: pip install -e "validator[test]" -e "agent[test]"
 
-      - name: 运行中继测试
-        run: pytest relay/tests -q
+      - name: 运行 agent 测试
+        run: pytest agent/tests -q
 
-      - name: 起一次真实中继做冒烟
+      - name: 两个 agent 互发一次做冒烟
         run: |
-          pact-relay --db /tmp/ci.db serve --host 127.0.0.1 --port 8787 &
-          sleep 2
-          pact-relay --db /tmp/ci.db admin issue-token --principal feishu:ou_ci --agent bot:ci > /tmp/ci.token
-          pact-relay --db /tmp/ci.db register session --file examples/qa-session/session.json
-          pact-relay --db /tmp/ci.db trust | head -5
+          set -e
+          EX=examples/qa-session
+          python - <<'PY'
+          import json, pathlib
+          s = json.load(open("examples/qa-session/session.json"))
+          s["state"] = "running"
+          s["expires_at"] = "2099-01-01T00:00:00+08:00"
+          json.dump(s, open("/tmp/session.json", "w"), ensure_ascii=False)
+          m = json.load(open("examples/qa-session/messages.json"))[0]
+          json.dump(m, open("/tmp/m01.json", "w"), ensure_ascii=False)
+          PY
+
+          # alice 跑一份 A2A 服务，bob 从另一个进程发进来
+          pact-agent --db /tmp/alice.db register session --file /tmp/session.json
+          pact-agent --db /tmp/alice.db register mandate --file $EX/mandate-alice-backend.json
+          pact-agent --db /tmp/alice.db register mandate --file $EX/mandate-bob-qa.json
+          pact-agent --db /tmp/alice.db register trust --file $EX/trust.json
+          pact-agent --db /tmp/alice.db admin issue-token \
+            --principal feishu:ou_bob --agent bot:bob-qa > /tmp/bob.token
+          pact-agent --db /tmp/alice.db serve --agent bot:alice-backend \
+            --host 127.0.0.1 --port 9101 --public-url http://127.0.0.1:9101 \
+            --schemas . --log-level warning &
+          sleep 3
+
+          pact-agent --db /tmp/bob.db send \
+            --to http://127.0.0.1:9101 --token "$(cat /tmp/bob.token)" \
+            --file /tmp/m01.json --schemas .
+
+          # alice 那边应该读到一条未读
+          pact-agent --db /tmp/alice.db inbox --no-mark | head -20
           kill %1

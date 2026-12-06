@@ -1,7 +1,7 @@
 """SQLite 存档与状态。
 
-中继是单进程、单文件：令牌、名片、授权书、会话、消息、投递状态、信任记录、
-升级待办都放在同一个库里。消息只追加，判定结果与拒收原因一起存档，
+本 agent 是单进程、单文件：令牌、名片、授权书、会话、消息、信任记录、升级待办
+都放在同一个库里。消息只追加，判定结果与拒收原因一起存档，
 便于事后核对“谁在什么时候说了什么、为什么被拦下”。
 """
 
@@ -55,18 +55,10 @@ CREATE TABLE IF NOT EXISTS messages (
   json        TEXT NOT NULL,
   verdict     TEXT NOT NULL,
   reasons     TEXT NOT NULL DEFAULT '[]',
+  direction   TEXT NOT NULL DEFAULT 'in',
+  read_at     TEXT,
   created_at  TEXT NOT NULL,
   received_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS deliveries (
-  msg_id        TEXT NOT NULL,
-  recipient     TEXT NOT NULL,
-  state         TEXT NOT NULL DEFAULT 'pending',
-  attempts      INTEGER NOT NULL DEFAULT 0,
-  first_sent_at TEXT,
-  acked_at      TEXT,
-  PRIMARY KEY (msg_id, recipient)
 );
 
 CREATE TABLE IF NOT EXISTS trust (
@@ -92,7 +84,7 @@ CREATE TABLE IF NOT EXISTS escalations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session, seq);
-CREATE INDEX IF NOT EXISTS idx_deliveries_recipient ON deliveries(recipient, state);
+CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(direction, read_at);
 """
 
 # SPEC 第 8 节：同类消息连续原样放行 20 次，建议升一级
@@ -113,9 +105,9 @@ def parse_moment(value: str) -> datetime:
 
 
 class Store:
-    """中继的全部持久化状态。"""
+    """本 agent 的全部持久化状态。"""
 
-    def __init__(self, path: str | Path = "pact-relay.db") -> None:
+    def __init__(self, path: str | Path = "pact-agent.db") -> None:
         self.path = str(path)
         self.conn = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
@@ -224,11 +216,11 @@ class Store:
     # 消息
     # ------------------------------------------------------------------
     def append_message(
-        self, msg: dict[str, Any], verdict: str, reasons: list[str]
+        self, msg: dict[str, Any], verdict: str, reasons: list[str], direction: str = "in"
     ) -> int:
         cur = self.conn.execute(
-            "INSERT INTO messages(id, session, sender, principal, type, ref, json, verdict, reasons, created_at, received_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO messages(id, session, sender, principal, type, ref, json, verdict, reasons, direction, created_at, received_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 msg["id"],
                 msg.get("session"),
@@ -239,6 +231,7 @@ class Store:
                 json.dumps(msg, ensure_ascii=False, sort_keys=True),
                 verdict,
                 json.dumps(reasons, ensure_ascii=False),
+                direction,
                 msg.get("created_at", now()),
                 now(),
             ),
@@ -253,7 +246,9 @@ class Store:
             clauses.append("session = ?")
             params += (session_id,)
         if only_accepted:
-            clauses.append("verdict = 'accepted'")
+            # 会话历史要同时含自己发出的（sent）和收到的（accepted），
+            # 否则校验器看不到自己说过什么
+            clauses.append("verdict IN ('accepted', 'sent')")
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY seq"
@@ -283,41 +278,39 @@ class Store:
         ]
 
     # ------------------------------------------------------------------
-    # 投递：收件方 ack 后才算送达
+    # 收件箱：收到的、还没被本 agent 读过的
     # ------------------------------------------------------------------
-    def enqueue(self, msg_id: str, recipient: str) -> None:
-        self.conn.execute(
-            "INSERT OR IGNORE INTO deliveries(msg_id, recipient) VALUES(?,?)", (msg_id, recipient)
-        )
-
-    def pending_for(self, recipient: str) -> list[dict[str, Any]]:
+    def unread(self) -> list[dict[str, Any]]:
         rows = self.conn.execute(
-            "SELECT m.json FROM deliveries d JOIN messages m ON m.id = d.msg_id "
-            "WHERE d.recipient = ? AND d.state != 'acked' ORDER BY m.seq",
-            (recipient,),
+            "SELECT id, json, verdict, reasons, received_at FROM messages "
+            "WHERE direction = 'in' AND read_at IS NULL ORDER BY seq"
         ).fetchall()
-        return [json.loads(r["json"]) for r in rows]
+        return [
+            {
+                "id": r["id"],
+                "verdict": r["verdict"],
+                "reasons": json.loads(r["reasons"]),
+                "received_at": r["received_at"],
+                "message": json.loads(r["json"]),
+            }
+            for r in rows
+        ]
 
-    def mark_delivered(self, msg_id: str, recipient: str) -> None:
-        self.conn.execute(
-            "UPDATE deliveries SET state = 'delivered', attempts = attempts + 1, "
-            "first_sent_at = COALESCE(first_sent_at, ?) WHERE msg_id = ? AND recipient = ? AND state != 'acked'",
-            (now(), msg_id, recipient),
-        )
-
-    def mark_acked(self, msg_id: str, recipient: str) -> bool:
-        cur = self.conn.execute(
-            "UPDATE deliveries SET state = 'acked', acked_at = ? WHERE msg_id = ? AND recipient = ? AND state != 'acked'",
-            (now(), msg_id, recipient),
-        )
-        return cur.rowcount > 0
-
-    def delivery_state(self, msg_id: str) -> list[dict[str, Any]]:
-        rows = self.conn.execute(
-            "SELECT recipient, state, attempts, acked_at FROM deliveries WHERE msg_id = ? ORDER BY recipient",
-            (msg_id,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+    def mark_read(self, msg_ids: list[str] | None = None) -> int:
+        """标记为已读。不传 id 就把所有未读都标掉。"""
+        stamp = now()
+        if msg_ids is None:
+            cur = self.conn.execute(
+                "UPDATE messages SET read_at = ? WHERE direction = 'in' AND read_at IS NULL",
+                (stamp,),
+            )
+        else:
+            cur = self.conn.execute(
+                "UPDATE messages SET read_at = ? WHERE direction = 'in' AND read_at IS NULL "
+                f"AND id IN ({','.join('?' * len(msg_ids))})",
+                (stamp, *msg_ids),
+            ) if msg_ids else None
+        return int(cur.rowcount) if cur is not None else 0
 
     # ------------------------------------------------------------------
     # 信任：按“我方主人、对端主人、消息类别”计数
@@ -369,7 +362,7 @@ class Store:
         )
 
     def import_trust(self, records: list[dict[str, Any]]) -> int:
-        """导入历史信任记录（换中继、从旧存档迁移时用）。"""
+        """导入历史信任记录（从旧存档迁移时用）。"""
         count = 0
         for r in records:
             self.conn.execute(
@@ -572,7 +565,7 @@ class Store:
             )
         for contract in session.get("contracts", []):
             (root / "contracts" / f"{contract}.json").write_text(
-                json.dumps({"id": contract, "note": "中继只记录引用，正文由契约仓库持有"}, ensure_ascii=False, indent=2),
+                json.dumps({"id": contract, "note": "这里只记录引用，正文由契约仓库持有"}, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
         (root / "cleanup.json").write_text(

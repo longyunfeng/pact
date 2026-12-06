@@ -31,8 +31,8 @@ from google.protobuf.struct_pb2 import Struct, Value
 from starlette.requests import Request
 
 from . import auth
+from .agent import Agent
 from .db import Store
-from .server import Relay
 
 # SPEC 第 10.3 节：Pact 消息作为 A2A Message 的一个 DataPart
 PACT_MEDIA_TYPE = "application/vnd.pact.message+json"
@@ -46,9 +46,9 @@ _STATE = a2a_pb2
 
 
 class TokenContextBuilder(ServerCallContextBuilder):
-    """从 HTTP 头里取中继令牌，把身份放进调用上下文。
+    """从 HTTP 头里取 Pact 令牌，把身份放进调用上下文。
 
-    令牌模型与 WebSocket 入口完全一致：同一枚令牌，两种接入方式。
+    令牌绑定「哪个 agent 代表哪位主人」，一条消息的身份就靠它，不靠消息里自报。
     """
 
     def __init__(self, store: Store) -> None:
@@ -98,10 +98,10 @@ def _value(data: dict[str, Any]) -> Value:
 
 
 class PactExecutor(AgentExecutor):
-    """把 A2A 的 message/send 转成中继的一次处理。"""
+    """把一条进来的 A2A 消息交给本 agent 判定。"""
 
-    def __init__(self, relay: Relay) -> None:
-        self.relay = relay
+    def __init__(self, agent: Agent) -> None:
+        self.agent = agent
 
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
         task_id = context.task_id or str(uuid.uuid4())
@@ -131,7 +131,7 @@ class PactExecutor(AgentExecutor):
             return
 
         identity = auth.Identity(principal=principal, agent=state.get("agent"))
-        result = await self.relay.process(envelope, identity)
+        result = await self.agent.accept(envelope, identity)
 
         if "error" in result:
             await self._finish(
@@ -232,7 +232,7 @@ def build_agent_card(
             a2a_pb2.AgentSkill(
                 id="pact-message",
                 name="提交 Pact 消息",
-                description="把一条 Pact 消息交给中继校验并路由给对方 Agent",
+                description="把一条 Pact 消息交给我判定：授权书、自主度、信任记录",
                 tags=["pact", "authorization", "trust"],
             )
         ],
@@ -240,10 +240,9 @@ def build_agent_card(
 
 
 def create_app(
-    relay: Relay,
+    agent: Agent,
     public_url: str = "http://127.0.0.1:8788",
     card: a2a_pb2.AgentCard | None = None,
-    agent: str | None = None,
 ) -> Any:
     """组装一个标准 A2A agent 应用（FastAPI + JSON-RPC）。"""
     import asyncio
@@ -254,24 +253,24 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: Any) -> Any:
         # 会话 TTL 与升级到期的扫描：收消息时不判定时间状态，得有人定时推
-        task = asyncio.create_task(relay.sweeper())
+        task = asyncio.create_task(agent.sweeper())
         try:
             yield
         finally:
             task.cancel()
 
-    agent_card = card or build_agent_card(public_url, agent=agent)
+    agent_card = card or build_agent_card(public_url, agent=agent.agent_id)
     handler = DefaultRequestHandler(
-        agent_executor=PactExecutor(relay),
+        agent_executor=PactExecutor(agent),
         task_store=InMemoryTaskStore(),
         agent_card=agent_card,
     )
-    app = FastAPI(title=agent or "pact-agent", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title=agent.agent_id, version="0.2.0", lifespan=lifespan)
     add_a2a_routes_to_fastapi(
         app,
         agent_card_routes=create_agent_card_routes(agent_card),
         jsonrpc_routes=create_jsonrpc_routes(
-            handler, rpc_url="/", context_builder=TokenContextBuilder(relay.store)
+            handler, rpc_url="/", context_builder=TokenContextBuilder(agent.store)
         ),
     )
     return app

@@ -1,4 +1,4 @@
-"""python -m pact_relay 等价于 pact-relay。"""
+"""python -m pact_agent 等价于 pact-agent。"""
 
 from .cli import main
 

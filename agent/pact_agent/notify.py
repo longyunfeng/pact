@@ -15,7 +15,7 @@ import time
 import urllib.request
 from typing import Any
 
-log = logging.getLogger("pact_relay.notify")
+log = logging.getLogger("pact_agent.notify")
 
 
 def feishu_sign(secret: str, timestamp: str) -> str:

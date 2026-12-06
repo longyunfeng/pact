@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pact-agent"
+version = "0.2.0"
+description = "Pact agent：每个 agent 自己的 A2A 服务，按授权书、自主度与信任记录判定收到的消息"
+requires-python = ">=3.10"
+dependencies = [
+  "a2a-sdk[http-server]>=1.4",
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "httpx>=0.27",
+  "jsonschema>=4",
+  "pact-validate",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+pact-agent = "pact_agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pact_agent*"]

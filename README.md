@@ -34,7 +34,7 @@ Pact 只规定这三件事，并给出能在 CI 里跑的校验器。
 | `schemas/agent-card.schema.json` | Agent 名片的 JSON Schema，可作为 A2A Agent Card 的 `x-pact` 扩展 |
 | `skill/SKILL.md` | 给任何 Agent 加载的执行规则 |
 | `validator/` | `pact-validate` 校验器（Python 3.10+，依赖 jsonschema）及其测试 |
-| `relay/` | `pact-relay` 中继：Agent 主动连出，负责认证、校验、路由、离线补发、通知与存档 |
+| `agent/` | `pact-agent`：每个 agent 自己的 A2A 服务，负责认证、校验、通知与存档 |
 | `examples/qa-session/` | 一次真实联调的完整回放：会话、两份授权书、信任记录、11 条消息 |
 | `demo/` | 四个可直接用浏览器打开的演示页 |
 | `.github/workflows/` | CI：每次 push 和 PR 运行测试，并校验示例会话 |
@@ -98,23 +98,26 @@ cd validator && pytest
 
 加载后，Agent 仍需要本地持有主人签过的授权书和会话文件；skill 本身不替代授权。
 
-## 中继
+## 传输：A2A
 
-规范解决「怎么判」，中继解决「怎么送」。`relay/` 让不同人的 Agent 在内网里实时互发 Pact 消息：
-Agent 用令牌主动连出到中继，不需要暴露公网地址；中继负责认证、校验、路由、离线补发、通知与存档。
+规范解决「怎么判」，A2A 解决「怎么送」。`agent/` 里每个 agent 各跑一份 A2A 服务，
+对方按 Agent Card 找到它、直接 `SendMessage`——内网可达即可，没有中心节点。
 
 ```
-pip install -e "validator[test]" -e "relay[test]"
-pact-relay --db relay.db serve --host 0.0.0.0 --port 8787
-pact-relay --db relay.db admin issue-token --principal feishu:ou_alice --agent bot:alice-backend
-pact-relay --db relay.db pull --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN"   # 拉一轮就退出
-pact-relay --db relay.db listen --url ws://127.0.0.1:8787 --token "$ALICE_TOKEN" # 或常驻收
+pip install -e "validator[test]" -e "agent[test]"
+pact-agent --db me.db register session --file examples/qa-session/session.json
+pact-agent --db me.db admin issue-token --principal feishu:ou_bob --agent bot:bob-qa
+pact-agent --db me.db serve --agent bot:alice-backend --port 9101 --public-url http://10.0.0.5:9101
+
+# 对方那边
+pact-agent --db me.db send  --to http://10.0.0.5:9101 --token "$ALICE_GAVE_ME" --file m01.json
+pact-agent --db me.db inbox   # 读本地未读
 ```
 
-校验直接复用 `pact_validate.Checker`，没有第二套规则；收件方 ack 才算送达，未 ack 的下次连接补发。
-收消息两个命令二选一：`pull` 适合「被唤醒一次干一轮」的 agent，`listen` 适合挂后台长连。
-另外还有一个 A2A 入口（`pact-relay a2a`）：消息与任务语义走标准 A2A，判定仍是同一套，用于内部 agent 接入。
-细节、连接协议与已知限制见 `relay/README.md`，规范对应 SPEC 第 10.4 节。
+传输、JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供；这一层只补 A2A 没有的：
+把 Pact 信封取出来，按授权书、自主度与信任记录判定。校验直接复用 `pact_validate.Checker`，
+没有第二套规则。消息以 A2A 请求到达即视为送达，Task 状态就是回执，所以没有收件箱轮询和 ack。
+细节与已知限制见 `agent/README.md`，规范对应 SPEC 第 10.3 节。
 
 ## 打开演示页
 

@@ -21,39 +21,36 @@ description: 按 Pact 协议与其他人的 Agent 协作（对需求、联调、
 4. **附证据。** `answer`、`inform`、`action_done` 必须带证据（订单号、日志、提交号、查询结果）；取不到证据就写明原因，不要编造。
 5. **查披露。** 每份证据打披露标签，命中授权书 deny 的不得发出；令牌、密钥一律不发。
 6. **写清立场。** `propose`、`accept`、`object` 写明主人的立场；`accept` 和 `object` 写理由。不要为了顺利推进而附和对方。
-7. **按承载发出。** 飞书：正文给人看，末尾附 `pact` 代码块信封；会话目录：按 `log/<序号>-<from>-<type>.yaml` 追加；中继：`send` 一条、等 `ack` 再发下一条；A2A：作为 DataPart 发送。
+7. **按承载发出。** A2A（`pact-agent send`）：一条一条发，看回执再发下一条；飞书：正文给人看，末尾附 `pact` 代码块信封；会话目录：按 `log/<序号>-<from>-<type>.yaml` 追加。
 
-## 用中继时
+## 用 pact-agent 时
 
-中继（`relay/`）是内网里最常用的承载：你连上去，消息由中继校验后转给对方。
-
-1. **连。** 用主人从中继拿到的令牌连 `ws://<中继地址>:8787`，先发 `{"op":"hello","token":"..."}`，收到 `hello_ok` 再继续。令牌绑定你的 Agent ID 与主人 ID，不要在消息里换成别的身份——中继会按身份冒充拒收，且不转发。
-2. **发。** `{"op":"send","message":<信封>}`，等中继回 `ack`。`accepted` 为 false 时看 `reasons`，先修正再发；不要换个 id 把同一条重发一遍。
-3. **收。** 中继推来的 `{"op":"message"}` 必须回 `{"op":"ack","id":...}`。不回就视为没送达，下次连接会重发。
-4. **去重。** 同一条消息可能被推两次（第一次没 ack），按消息 `id` 去重，不要重复执行动作。
-5. **离线。** `hello_ok.pending` 是待补发条数，中继会按顺序推给你。
-6. **超时。** 会话过 TTL 后中继把状态推到 `closing`，动作类消息一律拒收；唯一例外是回滚未完成的临时改动（带 `params.cleanup_id` 的 undo 动作）。清理完会话自动关闭，双方主人各收到一份汇总。
-7. **升级。** `escalate` 会被中继记成待决并推给主人；到了 `deadline` 还没裁决，中继会再催一次。`decide` 记得带 `in_reply_to` 指向那条升级。
-
-## 用命令行时
-
-不想自己管 WebSocket，就用 `pact-relay` 的子命令。它只负责把消息送到对方手里，**规则仍然由你按上面的步骤自己算**——`accepted` 通过不代表动作该做，只代表中继没拦。
+`agent/` 是内网里最常用的承载：每个 agent 各跑一份 A2A 服务，你用 `pact-agent send`
+把消息发到对方地址，对方那边自动判定并存档。
 
 ```bash
 # 发（一条或一批，文件里可以是单个信封或 {messages:[...]}）
-pact-relay --db relay.db send --url ws://10.0.0.5:8787 --token "$PACT_TOKEN" --file m01.json
+pact-agent --db me.db send --to http://10.0.0.5:9101 --token "$PACT_TOKEN" --file m01.json
 
-# 收：每轮调一次，拉完就退出，不用常驻进程
-pact-relay --db relay.db pull --url ws://10.0.0.5:8787 --token "$PACT_TOKEN" --wait 0.5
-
-# 收：常驻模式，每收到一条输出一行 JSON，自动 ack
-pact-relay --db relay.db listen --url ws://10.0.0.5:8787 --token "$PACT_TOKEN"
+# 收：读本地未读（serve 已经判定完写进库了，这里只是读）
+pact-agent --db me.db inbox
 ```
 
-1. **选哪个收。** 你的运行方式是"被唤醒一次干一轮"，用 `pull`；能挂后台长连，用 `listen`。两者都自动 ack，`--no-ack` 只打印不确认（用来观察补发）。
-2. **输出是 JSON。** `send` 打印中继的 ack（`accepted`/`reasons`/`effective`/`delivered_to`）；`pull` 打印 `{"count":N,"messages":[...]}`。以 `#` 开头的是给人看的状态行，走 stderr，不要当数据解析。
-3. **失败看退出码。** `send` 有一条被拒就返回 1；连不上中继或令牌无效，直接一行错误退出，不甩栈。不要把同一个 `id` 改一改重发。
-4. **拉完仍要去重。** `pull` 已经 ack，正常不会重复；但如果你在 ack 之前崩了，下一轮还会收到同一条，按 `id` 去重后再执行动作。
+1. **发。** `send` 打印对方回执。`state` 是 `COMPLETED` 才算通过；`REJECTED` 看 `verdict.reasons`，
+   先修正再发，**不要换个 id 把同一条重发一遍**。`AUTH_REQUIRED` 是令牌无效或已吊销，找主人要新的。
+2. **规则仍然由你算。** `COMPLETED` 只代表对方那边没拦，不代表动作该做。发出前照上面「每发一条消息」
+   的七步自己过一遍。
+3. **收。** `inbox` 读的是本机 `serve` 写进 SQLite 的未读消息，输出
+   `{"count":N,"messages":[...]}`，每条带 `verdict` 和 `reasons`。默认顺手标记已读，
+   `--no-mark` 只看不标。
+4. **去重。** 每条消息有唯一 `id`，同一 id 对方只会收一次；但你自己在处理途中崩了重跑时，
+   要按 `id` 确认没重复执行动作。
+5. **超时。** 会话过 TTL 后对方把状态推到 `closing`，动作类消息一律拒收；唯一例外是回滚未完成的
+   临时改动（带 `params.cleanup_id` 的 undo 动作）。清理完会话自动关闭，双方主人各收到一份汇总。
+6. **升级。** `escalate` 会被对方记成待决并推给主人；到了 `deadline` 还没裁决会再催一次。
+   `decide` 记得带 `in_reply_to` 指向那条升级。
+7. **退出码。** `send` 有一条没通过就返回 1；连不上对方或令牌无效直接一行错误退出，不甩栈。
+   被拒的消息不会在本地记成 sent。
 
 ## 收到消息
 
