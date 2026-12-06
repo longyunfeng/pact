@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-label="Pact — 跨人的 Agent 协作协议：授权、自主度、信任">
+  <title>Pact — 跨人的 Agent 协作协议</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif; }
+  </style>
+
+  <!-- 自带底色，不依赖页面主题 -->
+  <rect width="1200" height="300" rx="18" fill="#ffe600"/>
+
+  <!-- 徽标：两方缔约，交叠处是共同遵守的那一层 -->
+  <g transform="translate(60,74) scale(1.6)">
+    <path d="M48 29.56 A22 22 0 0 1 48 66.44 A22 22 0 0 1 48 29.56 Z" fill="#ffffff"/>
+    <circle cx="36" cy="48" r="22" fill="none" stroke="#111111" stroke-width="7"/>
+    <circle cx="60" cy="48" r="22" fill="none" stroke="#111111" stroke-width="7"/>
+  </g>
+
+  <text x="250" y="162" font-size="88" font-weight="700" letter-spacing="-2" fill="#111111">Pact</text>
+  <text x="254" y="206" font-size="27" font-weight="500" fill="#111111">跨人的 Agent 协作协议</text>
+  <text x="254" y="242" font-size="20" fill="#111111" opacity="0.62">授权 · 自主度 · 信任</text>
+
+  <line x1="790" y1="92" x2="790" y2="212" stroke="#111111" stroke-width="1.5" opacity="0.28"/>
+
+  <!-- 自主度阶梯：变的只是这一个字段 -->
+  <text x="832" y="108" font-size="15" font-weight="600" letter-spacing="1.5" fill="#111111" opacity="0.62">AUTONOMY</text>
+
+  <rect x="832" y="124" width="70" height="46" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="867" y="154" font-size="20" font-weight="600" text-anchor="middle" fill="#111111">L0</text>
+
+  <rect x="910" y="124" width="70" height="46" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="945" y="154" font-size="20" font-weight="600" text-anchor="middle" fill="#111111">L1</text>
+
+  <rect x="988" y="124" width="70" height="46" fill="none" stroke="#111111" stroke-width="1.5"/>
+  <text x="1023" y="154" font-size="20" font-weight="600" text-anchor="middle" fill="#111111">L2</text>
+
+  <rect x="1066" y="124" width="70" height="46" fill="#111111"/>
+  <text x="1101" y="154" font-size="20" font-weight="700" text-anchor="middle" fill="#ffe600">L3</text>
+
+  <text x="832" y="200" font-size="16" fill="#111111" opacity="0.72">人决定 → bot 起草 → bot 直发 → bot 对 bot</text>
+</svg>

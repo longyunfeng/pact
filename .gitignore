@@ -5,7 +5,7 @@ __pycache__/
 build/
 dist/
 
-# 中继运行时文件
+# pact-agent 运行时文件
 *.db
 *.db-wal
 *.db-shm

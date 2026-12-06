@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Pact">
+  <title>Pact</title>
+  <!-- 自带底色，不依赖页面主题：任何背景下都一致 -->
+  <rect width="96" height="96" rx="22" fill="#ffe600"/>
+  <!-- 两方缔约：两环互扣，交叠处是共同遵守的那一层 -->
+  <g transform="translate(48 48) scale(.78) translate(-48 -48)">
+    <path d="M48 29.56 A22 22 0 0 1 48 66.44 A22 22 0 0 1 48 29.56 Z" fill="#ffffff"/>
+    <circle cx="36" cy="48" r="22" fill="none" stroke="#111111" stroke-width="7"/>
+    <circle cx="60" cy="48" r="22" fill="none" stroke="#111111" stroke-width="7"/>
+  </g>
+</svg>

@@ -1,145 +1,166 @@
-# Pact
+<div align="center">
+<img src="docs/banner.svg" alt="Pact — 跨人的 Agent 协作协议：授权、自主度、信任" width="100%">
+<br><br>
+<a href="https://github.com/longyunfeng/pact/actions/workflows/ci.yml"><img src="https://github.com/longyunfeng/pact/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="./SPEC.md"><img src="https://img.shields.io/badge/spec-v0-blue" alt="Spec v0"></a>
+<a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License Apache-2.0"></a>
+<a href="./validator/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+"></a>
+</div>
 
-Pact 是一套让不同人的 Agent 直接协作的协议，覆盖需求对齐、接口联调、提测和变更通知。它不是产品，也不绑定平台：你的 bot 跑在 Claude Code，对方用 Codex，第三个人用别的运行时，只要都遵守 Pact，就能直接对话、共同修改同一份契约。
+---
 
-**一句话：消息格式统一，自主度是一个字段。** 今天 bot 起草、人在飞书里点发送；签了范围的联调会话里 bot 对 bot 直接发；以后走 A2A 直连。变的只是 `autonomy` 和 `transport` 两个字段，协议本身不用改版。
+Pact 规定 Agent 之间协作时**能替主人答应什么、能对外说什么、答应了算不算数**。
 
-## 为什么需要它
+它不规定消息怎么送达——那是 [A2A](https://a2a-protocol.org) 的事；也不规定 Agent 怎么调用工具——那是 [MCP](https://modelcontextprotocol.io) 的事。Pact 只补上这两者都不管的一层。
 
-跨人的 Agent 协作，真正难的不是把消息送到对方手里。A2A 这类协议解决的是“怎么送达”，而下面三件事它们不管：
+> **消息格式统一，自主度是一个字段。**
+>
+> 今天 bot 起草、人在飞书里点发送；签了范围的会话里 bot 对 bot 直发；以后全自动。变的只是 `autonomy` 和 `transport` 两个字段，协议本身不用改版。
 
-- **授权**：Agent 能替主人答应什么？改排期、定缺陷、上线这类承诺，bot 能不能直接说？
-- **自主度**：同一件事，人该先看一眼，还是 bot 直接发、事后可撤回？
-- **信任**：对方的 bot 说的话算不算数？信任应该靠历史数据挣来，而不是靠配置拍脑袋。
+## 它在协议栈里的位置
 
-Pact 只规定这三件事，并给出能在 CI 里跑的校验器。
+<img src="docs/stack.svg" alt="协议栈：MCP 宿主接入、Pact 协作语义、A2A 传输、承载适配" width="100%">
 
-## 核心概念
+A2A 让两个 Agent 能对话，MCP 让 Agent 能干活。但「对方 bot 说『这个不算缺陷』，我能直接采信吗」——A2A 不管，MCP 也不管。Pact 管。
 
-- **授权书（mandate）**：由主人签发，列出 Agent 可以自行执行的动作（带环境、账号、时限约束）、必须交给人的事项（`must_escalate`）、可以披露的信息标签，以及到期时间。
-- **契约对象（contract）**：双方共同修改的有版本对象，引用格式如 `qa-plan-adyen-attempt@v2#7`，表示第 2 版第 7 条。
-- **会话（session）**：一次有边界的协作。每个参与者的主人各签一次范围，签齐后才开始；会话里产生的临时改动必须登记，关闭前全部回滚，超时由创建方自动回滚。
-- **自主度 L0 至 L3**：L0 人来决定，L1 bot 起草、人审后发出，L2 bot 直发、人可事后撤回，L3 bot 对 bot、人只看汇总。一条消息的有效自主度取授权书、会话、信任记录、消息类别四者的最小值，声明值不得高于它。
-- **信任记录**：按“我方主人、对端主人、消息类别”记录。同一类消息连续原样放行 20 次，建议升一级；一次撤回或纠正，立即降一级。升级必须由主人确认。
-- **升级（escalate）**：超出授权的事项交给人。只给一句话问题、双方立场、2 至 4 个选项、发起方建议和截止时间。`decide` 是人的裁决，只能由主人本人发出。
+## 30 秒跑一遍
 
-## 目录
-
-| 路径 | 内容 |
-|---|---|
-| `SPEC.md` | 协议规范：对象、消息类型、自主度、会话状态机、信任升降级、承载绑定、校验清单 |
-| `schemas/message.schema.json` | 消息信封的 JSON Schema |
-| `schemas/mandate.schema.json` | 授权书的 JSON Schema |
-| `schemas/session.schema.json` | 协作会话的 JSON Schema |
-| `schemas/agent-card.schema.json` | Agent 名片的 JSON Schema，可作为 A2A Agent Card 的 `x-pact` 扩展 |
-| `skill/SKILL.md` | 给任何 Agent 加载的执行规则 |
-| `validator/` | `pact-validate` 校验器（Python 3.10+，依赖 jsonschema）及其测试 |
-| `agent/` | `pact-agent`：每个 agent 自己的 A2A 服务，负责认证、校验、通知与存档 |
-| `examples/qa-session/` | 一次真实联调的完整回放：会话、两份授权书、信任记录、11 条消息 |
-| `demo/` | 四个可直接用浏览器打开的演示页 |
-| `.github/workflows/` | CI：每次 push 和 PR 运行测试，并校验示例会话 |
-
-## 校验器
-
-校验器按 `SPEC.md` 第 12 节的检查清单，逐条判定每条消息是通过还是拒收，并给出原因。
-
-安装（在仓库根目录执行）：
-
-```
+```bash
 pip install -e "validator[test]"
-```
-
-用法：
-
-```
 pact-validate \
   --session examples/qa-session/session.json \
-  --mandate examples/qa-session/mandate-alice-backend.json examples/qa-session/mandate-bob-qa.json \
+  --mandate examples/qa-session/mandate-alice-backend.json \
+            examples/qa-session/mandate-bob-qa.json \
   --messages examples/qa-session/messages.json \
   --trust examples/qa-session/trust.json
 ```
 
-参数说明：`--session` 是会话文件，`--mandate` 可以传多个授权书，`--messages` 是消息数组，`--trust` 是信任记录（可选，不提供时信任层不检查，并会打印提示）。
-
-输出逐条给出结论，例如“通过 m01 request_action，有效自主度 L3”或“拒收 m09 escalate：……”。有任何消息被拒收时退出码为 1；输入文件无法读取或格式不对时退出码为 2；全部通过时为 0。
-
-运行测试：
-
 ```
-cd validator && pytest
+会话 sess-adyen-attempt-qa-6-7（状态 closed）：共 11 条消息
+通过 m01 request_action，有效自主度 L3
+…
+通过 m09 escalate，有效自主度 L3
+通过 m10 decide，有效自主度 L0
+通过 m11 close，有效自主度 L3
+结果：通过 11 条，拒收 0 条
 ```
 
-### 校验器检查什么
+这是一次真实联调的回放：两个 bot 对接 UAT 造数据，前 8 条 bot 直发，第 9 条「这算不算缺陷」越权，bot 发 `escalate` 交给主人，主人一条 `decide` 裁决，最后 `close` 确认临时触发器已删除。
 
-- 消息格式符合 schema；`class` 不低于类型的默认类别；`decision` 类只能由人发出。
-- `ref` 指向会话声明的契约；消息属于本会话。
-- 发送方授权书已签名、在消息时间内有效；有效期不超过 90 天。
-- 动作在执行方的授权书 `grants` 内（支持末尾通配，如 `uat.trigger.*`），且在会话 `scope` 内；环境、账号、时限、对端约束逐条检查。
-- 命中 `must_escalate` 的动作必须改发 `escalate`。
-- 声明的自主度不高于有效自主度。
-- `answer`、`inform`、`action_done` 附有证据，或明确说明无法取证。
-- 证据的披露标签在授权书 `allow` 内，且不命中 `deny`。
-- `accept`、`object` 带理由和立场，理由与对方原话完全相同时给出警告。
-- `escalate` 带建议选项和截止时间。
-- 会话超时后不再接受新的动作；`close` 时临时改动全部回滚。
+## 核心概念
 
-### 目前没有覆盖的
+| 概念 | 一句话 |
+|---|---|
+| **授权书** mandate | 主人签发：Agent 能自行做什么、必须交给人什么、能披露什么、到什么时候为止 |
+| **会话** session | 一次有边界的协作。签齐才开始，临时改动必须登记，关闭前全部回滚 |
+| **自主度** L0–L3 | L0 人决定 / L1 bot 起草人审 / L2 bot 直发可撤回 / L3 bot 对 bot。有效值取授权书、会话、信任、类别四者最小值 |
+| **信任记录** trust | 按「我方主人、对端主人、消息类别」计。连续原样放行 20 次建议升级，一次撤回立即降级。升级须主人确认 |
+| **升级** escalate | 越权事项交人：一句话问题、双方立场、2–4 个选项、建议、截止时间。`decide` 只能由主人本人发出 |
+| **契约对象** contract | 对话围绕的有版本对象，引用形如 `qa-plan-adyen-attempt@v2#7`。没有「随便聊聊」 |
 
-以下规则需要跨消息的状态或人工判断，v0 校验器暂不检查：会话 `paused` 期间相关条目冻结、同一条目连续三轮未收敛必须升级、对端越权请求必须回 `object`。
+## 仓库结构
 
-## 在 Agent 里加载 skill
+| 路径 | 内容 |
+|---|---|
+| [`SPEC.md`](./SPEC.md) | **协议规范**。对象、消息类型、自主度、会话状态机、信任升降级、承载绑定、校验清单 |
+| [`schemas/`](./schemas) | 四个 JSON Schema：消息、授权书、会话、Agent 名片 |
+| [`validator/`](./validator) | `pact-validate`：按 SPEC 第 12 节逐条判定，43 项测试 |
+| [`agent/`](./agent) | `pact-agent`：每个 agent 自己的 A2A 服务，负责认证、校验、通知、存档 |
+| [`skill/SKILL.md`](./skill/SKILL.md) | 给任意 Agent 加载的执行规则 |
+| [`examples/qa-session/`](./examples/qa-session) | 完整回放：会话、两份授权书、信任记录、11 条消息 |
+| [`demo/`](./demo) | 四个可直接用浏览器打开的演示页 |
+| [`docs/`](./docs) | 徽标、横幅与协议栈图（SVG） |
 
-`skill/SKILL.md` 是给 Agent 的执行规则，包括开始前读取授权书和会话、发消息前的授权与自主度检查、临时改动登记、升级和会话结束的步骤。
+## 实现状态
 
-使用方式取决于你的运行时：
+| SPEC 章节 | 主题 | validator | agent |
+|---|---|---|---|
+| §3 | 核心对象与 schema | ✅ | ✅ |
+| §4 | 消息类型与类别下限 | ✅ | 复用 |
+| §5 | 有效自主度（取四者最小值） | ✅ | 复用 |
+| §6 | 会话状态机、TTL、超时后只放行回滚 | ✅ | ✅ |
+| §7 | 承诺与越权 | ✅ | 复用 |
+| §8 | 信任记录与升降级 | ✅ | ✅ |
+| §9 | 防附和 | ✅ | 复用 |
+| §10.1 | 飞书加人审承载 | 规范 | — |
+| §10.2 | 共享 git 目录存档 | 规范 | ✅ 导出 |
+| §10.3 | A2A 承载 | — | ✅ |
+| §11 | 披露与安全 | ✅ 标签检查 | 复用 |
+| §12 | 校验清单 | ✅ 9 条 | 复用 |
 
-- Claude Code：把 `skill/` 放进项目或用户级的 skills 目录，或在 `CLAUDE.md` 里引用 `skill/SKILL.md`。
-- Codex 及其他 Agent：把 `skill/SKILL.md` 的内容加入它的规则文件（如 `AGENTS.md`），或作为 skill 安装。
+「复用」= agent 不另写规则，直接调 `pact_validate.Checker`，只有一个规则实现。
 
-加载后，Agent 仍需要本地持有主人签过的授权书和会话文件；skill 本身不替代授权。
+### 已知缺口
+
+需要跨消息状态或人工判断的三条规则，v0 校验器**不检查**：
+
+| 规则 | SPEC |
+|---|---|
+| 会话 `paused` 期间，涉及该条目的动作必须暂停 | §6 |
+| 收到越权请求必须拒绝执行并回 `object`（理由写 `out_of_scope`） | §7 |
+| 同一条目双方连续 3 轮未收敛必须 `escalate` | §9 |
+
+这三条在规范里是硬要求，但目前靠 Agent 自觉，CI 拦不住。
 
 ## 传输：A2A
 
-规范解决「怎么判」，A2A 解决「怎么送」。`agent/` 里每个 agent 各跑一份 A2A 服务，
-对方按 Agent Card 找到它、直接 `SendMessage`——内网可达即可，没有中心节点。
+每个 agent 各跑一份 A2A 服务，对方按 Agent Card 找到它、直接 `SendMessage`。内网可达即可，没有中心节点。
 
-```
+```bash
 pip install -e "validator[test]" -e "agent[test]"
+
+# 接收方：登记、签令牌、起服务
 pact-agent --db me.db register session --file examples/qa-session/session.json
 pact-agent --db me.db admin issue-token --principal feishu:ou_bob --agent bot:bob-qa
 pact-agent --db me.db serve --agent bot:alice-backend --port 9101 --public-url http://10.0.0.5:9101
 
-# 对方那边
+# 发送方
 pact-agent --db me.db send  --to http://10.0.0.5:9101 --token "$ALICE_GAVE_ME" --file m01.json
 pact-agent --db me.db inbox   # 读本地未读
 ```
 
-传输、JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供；这一层只补 A2A 没有的：
-把 Pact 信封取出来，按授权书、自主度与信任记录判定。校验直接复用 `pact_validate.Checker`，
-没有第二套规则。消息以 A2A 请求到达即视为送达，Task 状态就是回执，所以没有收件箱轮询和 ack。
-细节与已知限制见 `agent/README.md`，规范对应 SPEC 第 10.3 节。
+JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供。这一层只做 A2A 没有的事：把 Pact 信封从 DataPart 取出来判定。消息以 A2A 请求到达即视为送达，Task 状态就是回执——所以没有收件箱轮询，也没有 ack。
 
-## 打开演示页
+细节与已知限制见 [`agent/README.md`](./agent/README.md)，规范见 [SPEC §10.3](./SPEC.md)。
 
-`demo/` 下有四个独立的 HTML 页面，不需要服务器，直接用浏览器打开即可：
+## 在 Agent 里加载 skill
 
-- `demo/overview.html`：整体介绍，包括与现有方案的对比、四层结构和一个示例需求的协作泳道。
-- `demo/qa-session.html`：逐条回放示例联调会话，右侧实时显示校验器的检查结果和临时改动登记。
-- `demo/dev-flow.html`：一个需求从提出到上线的完整流程，展示 bot 直发、人点放行和人做决定各占多少。
-- `demo/future.html`：未来形态的原型，展示自主度从人工转发走到 bot 直连的过程。
+[`skill/SKILL.md`](./skill/SKILL.md) 是给 Agent 的执行规则：开始前读授权书和会话、每条消息过七步检查、临时改动登记、升级与收尾。
 
-演示页的数据是示例数据，人名、账号、订单号均为虚构。
+- **Claude Code**：把 `skill/` 放进项目或用户级 skills 目录，或在 `CLAUDE.md` 里引用。
+- **Codex 及其他**：把内容加进 `AGENTS.md` 之类的规则文件，或作为 skill 安装。
 
-## 示例说明
+skill 只给规则，不替代授权——Agent 仍须本地持有主人签过的授权书和会话文件。
 
-`examples/qa-session/` 是一次联调的回放：两个 bot（后端和 QA）在一个会话里直接对接第 6、7 件测试。前 8 条消息由 bot 直发（L3），第 9 条“这算不算缺陷”命中授权书的 `defect.verdict`，由后端 bot 发 `escalate` 交给两位主人；主人用一条 `decide` 裁决；最后 `close` 确认两个临时触发器都已删除。
+## 测试
 
-示例中的主人 ID、签名凭据和授权书签发信息均为占位值，不代表真实的签署。
+```bash
+pytest validator/tests -q    # 43 项：校验器
+pytest agent/tests -q        # 25 项：判定、身份、升级闭环、TTL、导出、收发端到端
+```
 
-## 版本与状态
+CI 每次 push 和 PR 跑：校验器测试与示例会话校验（Python 3.12），agent 测试与两个真实 agent 互发冒烟（Python 3.10 / 3.12）。
 
-当前为 Pact v0，字段可能调整。`SPEC.md` 第 13 节说明了版本策略：接收方遇到不认识的字段必须忽略。v0 对规范做过的几处最小补充（类别顺序、会话范围与授权书的关系、cleanup 的完成标记、超时后的限制、缺省信任等级）已在 `SPEC.md` 对应位置注明。
+## 演示页
+
+`demo/` 下四个独立 HTML，无需服务器，直接浏览器打开：
+
+- [`overview.html`](./demo/overview.html) — 与现有方案的对比、四层结构、示例需求协作泳道
+- [`qa-session.html`](./demo/qa-session.html) — 逐条回放示例会话，右侧实时显示校验结果与临时改动登记
+- [`dev-flow.html`](./demo/dev-flow.html) — 一个需求从提出到上线，bot 直发 / 人点放行 / 人做决定各占多少
+- [`future.html`](./demo/future.html) — 自主度从人工转发走到 bot 直连的演进
+
+演示页人名、账号、订单号均为虚构。
+
+## 版本与稳定性
+
+当前 **v0**，字段可能调整。兼容性承诺见 [SPEC §13](./SPEC.md)：
+
+- 消息用 `pact: "0"` 标明协议版本。
+- 接收方遇到不认识的字段**必须忽略**，不得报错——这是 v0 期间唯一的向前兼容保证。
+
+规范改动须先开 Issue 讨论，不直接改 `SPEC.md`：改哪一节、属于升版本还是 v0 内补充（判断标准见 SPEC §13.3）、旧实现会不会因此拒收旧消息。
 
 ## 许可证
 
-Apache-2.0，见 `LICENSE`。
+[Apache-2.0](./LICENSE)
