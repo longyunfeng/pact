@@ -38,7 +38,7 @@ def build(tmp_path: Path) -> tuple[Relay, Any, str, str]:
         store.put_mandate(load(name))
     store.import_trust(load("trust.json")["records"])
     relay = Relay(store, Bridge(SCHEMAS))
-    app = create_app(relay, "http://test")
+    app = create_app(relay, "http://test", agent="bot:alice-backend")
     bob = auth.issue_token(store, "feishu:ou_bob", "bot:bob-qa")
     alice = auth.issue_token(store, "feishu:ou_alice", "bot:alice-backend")
     return relay, app, bob, alice
@@ -110,7 +110,7 @@ def test_agent_card_declares_pact_extension(tmp_path: Path) -> None:
             return response.json()
 
     card = asyncio.run(go())
-    assert card["name"] == "pact-relay"
+    assert card["name"] == "bot:alice-backend"
     assert PACT_MEDIA_TYPE in card["defaultInputModes"]
     extensions = card["capabilities"]["extensions"]
     assert any(ext["uri"].endswith("/x-pact/v0") for ext in extensions)

@@ -1,12 +1,13 @@
-"""A2A 接入面：把中继暴露成一个标准 A2A agent。
+"""Pact agent 的 A2A 服务端。
 
-这一层不实现任何传输——JSON-RPC、Agent Card、任务状态都由官方 `a2a-sdk` 提供。
-我们只做两件 A2A 没有的事：
+每个 agent 自己跑一份：它就是一个标准 A2A agent，内网里别人按 Agent Card 找到它、
+直接 `SendMessage` 过来。传输、JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供，
+我们只做 A2A 没有的两件事：
 
 1. 从 A2A 消息里取出 Pact 信封（DataPart，media_type 为 PACT_MEDIA_TYPE）；
-2. 把它交给中继的 `Relay.process`——和 WebSocket 入口同一套身份、校验、路由规则。
+2. 交给 `pact_validate` 判定——授权书、自主度、信任记录。
 
-这样外部标准 A2A 客户端不需要学 Pact 的传输，就能把消息交给我们的授权与信任判定。
+消息以 A2A 请求到达即视为送达，不需要中继、不需要收件箱轮询：Task 状态就是回执。
 """
 
 from __future__ import annotations
@@ -144,10 +145,7 @@ class PactExecutor(AgentExecutor):
 
         accepted = bool(result.get("accepted"))
         if accepted:
-            text = (
-                f"通过，有效自主度 {result.get('effective')}，"
-                f"投递给 {len(result.get('delivered_to') or [])} 个在线连接"
-            )
+            text = f"通过，有效自主度 {result.get('effective')}"
         else:
             text = "拒收：" + "；".join(result.get("reasons") or [])
         await self._finish(
@@ -156,7 +154,7 @@ class PactExecutor(AgentExecutor):
             context_id,
             a2a_pb2.TASK_STATE_COMPLETED if accepted else a2a_pb2.TASK_STATE_REJECTED,
             text,
-            {"verdict": {k: result.get(k) for k in ("id", "accepted", "reasons", "effective", "delivered_to")}},
+            {"verdict": {k: result.get(k) for k in ("id", "accepted", "reasons", "effective")}},
         )
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
@@ -196,11 +194,13 @@ class PactExecutor(AgentExecutor):
         )
 
 
-def build_agent_card(public_url: str, version: str = "0.1.0") -> a2a_pb2.AgentCard:
-    """对外的 Agent Card。x-pact 扩展说明它接受什么、判什么。"""
+def build_agent_card(
+    public_url: str, version: str = "0.1.0", agent: str | None = None
+) -> a2a_pb2.AgentCard:
+    """自己的 Agent Card。x-pact 扩展说明它接受什么、判什么。"""
     extension = a2a_pb2.AgentExtension(
         uri=PACT_EXT_URI,
-        description="接收 Pact 信封，按授权书、自主度与信任记录判定后转投",
+        description="接收 Pact 信封，按授权书、自主度与信任记录判定",
         required=False,
     )
     ParseDict(
@@ -211,9 +211,10 @@ def build_agent_card(public_url: str, version: str = "0.1.0") -> a2a_pb2.AgentCa
         },
         extension.params,
     )
+    name = agent or "pact-agent"
     return a2a_pb2.AgentCard(
-        name="pact-relay",
-        description="Pact 中继：A2A 负责送达，这一层补授权书、自主度与信任的判定",
+        name=name,
+        description=f"{name}：用 A2A 收发 Pact 消息，按授权书、自主度与信任记录判定",
         version=version,
         supported_interfaces=[
             a2a_pb2.AgentInterface(
@@ -242,6 +243,7 @@ def create_app(
     relay: Relay,
     public_url: str = "http://127.0.0.1:8788",
     card: a2a_pb2.AgentCard | None = None,
+    agent: str | None = None,
 ) -> Any:
     """组装一个标准 A2A agent 应用（FastAPI + JSON-RPC）。"""
     import asyncio
@@ -251,20 +253,20 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_app: Any) -> Any:
-        # 会话 TTL 与升级到期的扫描跟 ws 入口共用同一套逻辑
+        # 会话 TTL 与升级到期的扫描：收消息时不判定时间状态，得有人定时推
         task = asyncio.create_task(relay.sweeper())
         try:
             yield
         finally:
             task.cancel()
 
-    agent_card = card or build_agent_card(public_url)
+    agent_card = card or build_agent_card(public_url, agent=agent)
     handler = DefaultRequestHandler(
         agent_executor=PactExecutor(relay),
         task_store=InMemoryTaskStore(),
         agent_card=agent_card,
     )
-    app = FastAPI(title="pact-relay-a2a", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title=agent or "pact-agent", version="0.1.0", lifespan=lifespan)
     add_a2a_routes_to_fastapi(
         app,
         agent_card_routes=create_agent_card_routes(agent_card),

@@ -97,7 +97,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def cmd_a2a(args: argparse.Namespace) -> int:
-    """用 A2A（JSON-RPC over HTTP）对外提供同一套校验与路由。"""
+    """起本 agent 的 A2A 服务：内网里别人按 Agent Card 找到它，直接 SendMessage。"""
     logging.basicConfig(
         level=getattr(logging, args.log_level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -114,14 +114,23 @@ def cmd_a2a(args: argparse.Namespace) -> int:
         webhook_secret=args.webhook_secret,
         sweep_interval=args.sweep_interval,
     )
-    app = create_app(relay, args.public_url or f"http://{args.host}:{args.port}")
+    app = create_app(
+        relay,
+        args.public_url or f"http://{args.host}:{args.port}",
+        agent=args.agent,
+    )
     try:
         import uvicorn
     except ImportError as exc:
         raise SystemExit(
-            'A2A 入口需要额外依赖：pip install "a2a-sdk[http-server]" fastapi uvicorn'
+            'A2A 服务需要额外依赖：pip install "a2a-sdk[http-server]" fastapi uvicorn'
         ) from exc
-    log.info("pact-relay A2A 入口：http://%s:%s（Agent Card: /.well-known/agent-card.json）", args.host, args.port)
+    log.info(
+        "%s 已启动：http://%s:%s（Agent Card: /.well-known/agent-card.json）",
+        args.agent,
+        args.host,
+        args.port,
+    )
     uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
     return 0
 
@@ -381,8 +390,9 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--log-level", default="info")
     serve.set_defaults(func=cmd_serve)
 
-    a2a = sub.add_parser("a2a", help="用 A2A（JSON-RPC over HTTP）提供同一套校验与路由")
-    a2a.add_argument("--host", default="127.0.0.1")
+    a2a = sub.add_parser("a2a", help="起本 agent 的 A2A 服务（内网直连，不需要中继）")
+    a2a.add_argument("--agent", default="bot:me", help="本 agent 的 ID，写进 Agent Card")
+    a2a.add_argument("--host", default="0.0.0.0", help="默认监听所有网卡，内网才连得到")
     a2a.add_argument("--port", type=int, default=8788)
     a2a.add_argument("--public-url", default=None, help="写进 Agent Card 的对外地址")
     a2a.add_argument("--schemas", default=None)
