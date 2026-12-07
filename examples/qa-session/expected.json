@@ -1,0 +1,97 @@
+{
+  "session": "sess-acme-attempt-qa-6-7",
+  "state": "closed",
+  "trust_checked": true,
+  "count": 11,
+  "rejected": 0,
+  "verdicts": [
+    {
+      "id": "m01",
+      "type": "request_action",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m02",
+      "type": "action_done",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m03",
+      "type": "inform",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m04",
+      "type": "action_done",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m05",
+      "type": "action_done",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m06",
+      "type": "inform",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m07",
+      "type": "action_done",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m08",
+      "type": "inform",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m09",
+      "type": "escalate",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m10",
+      "type": "decide",
+      "accepted": true,
+      "effective": "L0",
+      "reasons": [],
+      "warnings": []
+    },
+    {
+      "id": "m11",
+      "type": "close",
+      "accepted": true,
+      "effective": "L3",
+      "reasons": [],
+      "warnings": []
+    }
+  ]
+}

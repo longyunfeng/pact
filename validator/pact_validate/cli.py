@@ -1,7 +1,7 @@
 """pact-validate 命令行入口。
 
 用法：
-    pact-validate --session <session.json> --mandate <file>... --messages <messages.json> [--trust <trust.json>]
+    pact-validate --session <session.json> --mandate <file>... --messages <messages.json> [--trust <trust.json>] [--json]
 
 退出码：0 全部通过；1 有消息被拒收；2 输入文件无法读取或格式错误。
 """
@@ -51,6 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=str(DEFAULT_SCHEMA_DIR),
         help=f"schema 目录，默认 {DEFAULT_SCHEMA_DIR}",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="输出机器可读的判定结果，便于和别的实现逐条对比（见 examples/qa-session/expected.json）",
+    )
     return parser
 
 
@@ -82,6 +87,34 @@ def main(argv: list[str] | None = None) -> int:
 
     checker = Checker(session, mandates, messages, trust)
     verdicts = checker.run(jsonschema.Draft202012Validator(schemas["message"]))
+
+    if args.json:
+        rejected = sum(1 for v in verdicts if not v.accepted)
+        print(
+            json.dumps(
+                {
+                    "session": session["id"],
+                    "state": session["state"],
+                    "trust_checked": trust is not None,
+                    "count": len(verdicts),
+                    "rejected": rejected,
+                    "verdicts": [
+                        {
+                            "id": v.message_id,
+                            "type": v.msg_type,
+                            "accepted": v.accepted,
+                            "effective": v.effective,
+                            "reasons": v.reasons,
+                            "warnings": v.warnings,
+                        }
+                        for v in verdicts
+                    ],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 1 if rejected else 0
 
     print(f"会话 {session['id']}（状态 {session['state']}）：共 {len(verdicts)} 条消息")
     if trust is None:

@@ -4,7 +4,7 @@
 <a href="https://github.com/longyunfeng/pact/actions/workflows/ci.yml"><img src="https://github.com/longyunfeng/pact/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="./SPEC.md"><img src="https://img.shields.io/badge/spec-v0-blue" alt="Spec v0"></a>
 <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License Apache-2.0"></a>
-<a href="./validator/pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+"></a>
+<a href="./validator/pyproject.toml"><img src="https://img.shields.io/badge/参考实现-Python%203.10%2B-blue" alt="参考实现：Python 3.10+"></a>
 </div>
 
 ---
@@ -12,6 +12,13 @@
 Pact 规定 Agent 之间协作时**能替主人答应什么、能对外说什么、答应了算不算数**。
 
 它不规定消息怎么送达——那是 [A2A](https://a2a-protocol.org) 的事；也不规定 Agent 怎么调用工具——那是 [MCP](https://modelcontextprotocol.io) 的事。Pact 只补上这两者都不管的一层。
+
+> [!IMPORTANT]
+> **这是一个协议，不是某个语言的库。**
+>
+> 协议本身由两样东西定义，都与语言无关：[`SPEC.md`](./SPEC.md)（规则）与 [`schemas/`](./schemas)（四个 JSON Schema，定义对象形态）。
+>
+> 仓库里的 `validator/` 和 `agent/` 是 **Python 参考实现**——用来跑测试、跑演示、给出一个可对照的判定结果，**不属于协议**。用 Go、Java、Rust 照着规范实现，同样是 Pact 实现；判定对不对，拿 [`examples/qa-session/expected.json`](./examples/qa-session/expected.json) 逐条对齐即可。
 
 > **消息格式统一，自主度是一个字段。**
 >
@@ -30,7 +37,9 @@ A2A 让两个 Agent 能对话，MCP 让 Agent 能干活。但「对方 bot 说�
 
 两者是**平行**的：MCP 在单个 agent 内部（宿主调工具），Pact 在 agent 之间（约定能答应什么）。Pact 不跑在 MCP 之上，也不依赖它。
 
-## 30 秒跑一遍
+## 用参考实现跑一遍
+
+下面用的是 Python 参考实现。**只想读协议的话可以跳过这节**，直接看 [`SPEC.md`](./SPEC.md)。
 
 需要 Python 3.10+。建议在虚拟环境里装，避免污染系统环境。
 
@@ -55,6 +64,8 @@ pact-validate \
 结果：通过 11 条，拒收 0 条
 ```
 
+加 `--json` 输出机器可读的判定结果，方便和别的实现逐条比对。
+
 这是一次真实联调的回放：两个 bot 对接 UAT 造数据，前 8 条 bot 直发，第 9 条「这算不算缺陷」越权，bot 发 `escalate` 交给主人，主人一条 `decide` 裁决，最后 `close` 确认临时触发器已删除。
 
 示例里的支付网关（Acme Pay、Globex Pay）、订单系统（Nimbus）、人名、账号、订单号、错误码**全部是虚构的**，不对应任何真实公司或系统。
@@ -72,16 +83,39 @@ pact-validate \
 
 ## 仓库结构
 
+**协议**（与语言无关，实现者的输入）：
+
 | 路径 | 内容 |
 |---|---|
 | [`SPEC.md`](./SPEC.md) | **协议规范**。对象、消息类型、自主度、会话状态机、信任升降级、承载绑定、校验清单 |
 | [`schemas/`](./schemas) | 四个 JSON Schema：消息、授权书、会话、Agent 名片 |
-| [`validator/`](./validator) | `pact-validate`：按 SPEC 第 12 节逐条判定，43 项测试 |
-| [`agent/`](./agent) | `pact-agent`：每个 agent 自己的 A2A 服务，负责认证、校验、通知、存档 |
+| [`examples/qa-session/`](./examples/qa-session) | 一致性基线：一次完整回放，含 [`expected.json`](./examples/qa-session/expected.json) 的逐条期望判定 |
 | [`skill/SKILL.md`](./skill/SKILL.md) | 给任意 Agent 加载的执行规则 |
-| [`examples/qa-session/`](./examples/qa-session) | 完整回放：会话、两份授权书、信任记录、11 条消息 |
-| [`demo/`](./demo) | 四个可直接用浏览器打开的演示页 |
-| [`docs/`](./docs) | 徽标、横幅与协议栈图（SVG） |
+
+**参考实现**（Python，可选，不属于协议）：
+
+| 路径 | 内容 |
+|---|---|
+| [`validator/`](./validator) | `pact-validate`：按 SPEC 第 12 节逐条判定，命令行与库两种用法 |
+| [`agent/`](./agent) | `pact-agent`：每个 agent 自己的 A2A 服务，负责认证、校验、通知、存档 |
+| [`examples/local-two-agents/`](./examples/local-two-agents) | 两个 agent 本机互发的可跑演示 |
+
+**其他**：[`demo/`](./demo) 四个浏览器演示页；[`docs/`](./docs) 徽标、横幅与协议栈图。
+
+## 用别的语言实现
+
+Pact 的判定规则全部写在规范里，没有藏在 Python 代码里。实现一个合规版本，只需要：
+
+1. 用 [`schemas/`](./schemas) 校验对象形态——四个 Schema 都是 JSON Schema 2020-12，任何语言都有现成库。
+2. 按 [SPEC 第 12 节](./SPEC.md#12-校验器检查清单) 的九条清单，对每条消息给出「通过 / 拒收 + 理由」。
+3. 拿 [`examples/qa-session/`](./examples/qa-session) 自测：把 11 条消息跑一遍，结果与 `expected.json` 逐条一致，说明判定与参考实现对齐。
+
+`expected.json` 的形态就是 `pact-validate --json` 的输出，字段固定为
+`id` / `type` / `accepted` / `effective` / `reasons` / `warnings`。差异比对不需要任何 Python。
+
+> **说明**：`examples/qa-session` 是一份「全部通过」的基线，覆盖的是正常路径。
+> 各类拒收情形（越权动作、冒充主人、授权书过期、信任不足）的用例目前写在 Python
+> 测试里，尚未抽成语言无关的负例集——这是已知缺口。
 
 ## 实现状态
 
@@ -118,7 +152,9 @@ pact-validate \
 
 每个 agent 各跑一份 A2A 服务，对方按 Agent Card 找到它、直接 `SendMessage`。内网可达即可，没有中心节点。
 
-### 先看它跑起来
+承载方式与语言无关：A2A 是 JSON-RPC，任何语言都有客户端。下面的命令用的是**参考实现**，换个语言照样能当服务端或客户端。
+
+### 先看它跑起来（参考实现）
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate   # 已经建过就跳过
@@ -176,11 +212,11 @@ skill 只给规则，不替代授权——Agent 仍须本地持有主人签过�
 ## 测试
 
 ```bash
-pytest validator/tests -q    # 43 项：校验器
-pytest agent/tests -q        # 25 项：判定、身份、升级闭环、TTL、导出、收发端到端
+pytest validator/tests -q    # 45 项：校验规则、回放基线、回滚
+pytest agent/tests -q        # 37 项：判定、身份、升级闭环、TTL、导出、钩子、收发端到端
 ```
 
-CI 每次 push 和 PR 跑：校验器测试与示例会话校验（Python 3.12），agent 测试与两个真实 agent 互发冒烟（Python 3.10 / 3.12）。
+CI 每次 push 和 PR 跑：校验器测试与示例会话校验（Python 3.12），agent 测试、两个真实 agent 互发冒烟、以及 [`examples/local-two-agents/run.sh`](./examples/local-two-agents) 的完整演示（Python 3.10 / 3.12）。
 
 ## 演示页
 
