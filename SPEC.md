@@ -70,7 +70,7 @@
 - `grants`：Agent 可以自行承诺或执行的动作，带范围约束（环境、账号、时限）。
 - `must_escalate`：无论范围如何都必须交给人的事项，例如 `schedule.change`、`scope.change`、`merge`、`release`、`defect.verdict`。
 - `disclose`：可对外披露的信息标签（allow）与禁止披露的标签（deny）。deny 优先。
-- `expires_at`：授权书必须有到期时间，默认不超过 90 天。
+- `expires_at`：授权书必须有到期时间，且签发到到期不得超过 90 天。v0 校验器按 90 天硬判，不接受放宽——实现方若允许更长有效期，会与参考实现产生不同的判定结果。
 
 Agent 不得持有未签名或已过期的授权书行事。
 
