@@ -99,6 +99,7 @@ pact-validate \
 | [`validator/`](./validator) | `pact-validate`：按 SPEC 第 12 节逐条判定，命令行与库两种用法 |
 | [`agent/`](./agent) | `pact-agent`：每个 agent 自己的 A2A 服务，负责认证、校验、通知、存档 |
 | [`examples/local-two-agents/`](./examples/local-two-agents) | 两个 agent 本机互发的可跑演示 |
+| [`examples/uat-duplicate-payment/`](./examples/uat-duplicate-payment) | 真改数据的场景：两个 bot 排查 UAT 重复发货，越权请求在接收方就被拦 |
 
 **其他**：[`demo/`](./demo) 四个浏览器演示页；[`docs/`](./docs) 徽标、横幅与协议栈图。
 

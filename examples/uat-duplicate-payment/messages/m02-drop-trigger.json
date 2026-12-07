@@ -1,0 +1,20 @@
+{
+  "pact": "0",
+  "id": "m02",
+  "session": "sess-uat-dup-payment",
+  "from": "bot:bob-qa",
+  "to": ["bot:alice-backend"],
+  "on_behalf_of": "feishu:ou_bob",
+  "type": "request_action",
+  "class": "handshake",
+  "ref": "incident-dup-shipment@v1#fix",
+  "text": "验证通过：重放被拦住，attempts 仍是一条 status=2，没再发货。请删触发器，我这边收尾。",
+  "action": {
+    "name": "uat.trigger.drop",
+    "target": { "env": "uat-west/orders", "account": "app900/1000001" },
+    "params": { "cleanup_id": "trg-block-dup-success" }
+  },
+  "autonomy": "L3",
+  "transport": "a2a",
+  "created_at": "2026-01-01T00:20:00+08:00"
+}

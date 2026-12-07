@@ -97,3 +97,7 @@ jobs:
       - name: 跑一遍本地双 agent 示例
         run: |
           ALICE_PORT=9201 BOB_PORT=9202 ./examples/local-two-agents/run.sh
+
+      - name: 跑一遍 UAT 重复发货场景（真改数据）
+        run: |
+          ALICE_PORT=9301 BOB_PORT=9302 ./examples/uat-duplicate-payment/run.sh

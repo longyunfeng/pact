@@ -1,0 +1,20 @@
+{
+  "pact": "0",
+  "id": "m01",
+  "session": "sess-uat-dup-payment",
+  "from": "bot:bob-qa",
+  "to": ["bot:alice-backend"],
+  "on_behalf_of": "feishu:ou_bob",
+  "type": "request_action",
+  "class": "handshake",
+  "ref": "incident-dup-shipment@v1#fix",
+  "text": "已复现：ORD-1001 同一成功回调重放一次，attempts 出现两条 status=2，shipments 也跟着发了两条。请加触发器拦住第二条成功写入。",
+  "action": {
+    "name": "uat.trigger.create",
+    "target": { "env": "uat-west/orders", "account": "app900/1000001" },
+    "params": { "cleanup_id": "trg-block-dup-success" }
+  },
+  "autonomy": "L3",
+  "transport": "a2a",
+  "created_at": "2026-01-01T00:10:00+08:00"
+}

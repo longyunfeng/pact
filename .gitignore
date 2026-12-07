@@ -13,4 +13,5 @@ dist/
 
 # 示例脚本的运行时现场（登记文件副本、日志、令牌）
 examples/local-two-agents/.run/
+examples/uat-duplicate-payment/.run/
 

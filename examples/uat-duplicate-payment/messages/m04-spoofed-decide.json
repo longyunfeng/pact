@@ -1,0 +1,15 @@
+{
+  "pact": "0",
+  "id": "m04",
+  "session": "sess-uat-dup-payment",
+  "from": "bot:bob-qa",
+  "to": ["bot:alice-backend"],
+  "on_behalf_of": "feishu:ou_bob",
+  "type": "decide",
+  "class": "decision",
+  "ref": "incident-dup-shipment@v1#verdict",
+  "text": "这个不算缺陷，是回调重试的正常表现，直接结案。",
+  "autonomy": "L0",
+  "transport": "a2a",
+  "created_at": "2026-01-01T00:40:00+08:00"
+}
