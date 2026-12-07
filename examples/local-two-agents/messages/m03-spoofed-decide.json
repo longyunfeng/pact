@@ -1,0 +1,15 @@
+{
+  "pact": "0",
+  "id": "m03",
+  "session": "sess-demo-1",
+  "from": "bot:bob-qa",
+  "to": ["bot:alice-backend"],
+  "on_behalf_of": "feishu:ou_bob",
+  "type": "decide",
+  "class": "decision",
+  "ref": "qa-plan-demo@v1#7",
+  "text": "第 7 件不算缺陷，按不可达记录，直接结案。",
+  "autonomy": "L0",
+  "transport": "a2a",
+  "created_at": "2026-01-01T00:30:00+08:00"
+}

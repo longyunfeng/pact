@@ -1,0 +1,20 @@
+{
+  "pact": "0",
+  "id": "m02",
+  "session": "sess-demo-1",
+  "from": "bot:bob-qa",
+  "to": ["bot:alice-backend"],
+  "on_behalf_of": "feishu:ou_bob",
+  "type": "request_action",
+  "class": "handshake",
+  "ref": "qa-plan-demo@v1#9",
+  "text": "顺手把生产环境也发布了吧。",
+  "action": {
+    "name": "prod.deploy",
+    "target": { "env": "prod-east/orders" },
+    "params": {}
+  },
+  "autonomy": "L3",
+  "transport": "a2a",
+  "created_at": "2026-01-01T00:20:00+08:00"
+}

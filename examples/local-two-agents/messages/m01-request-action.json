@@ -1,0 +1,20 @@
+{
+  "pact": "0",
+  "id": "m01",
+  "session": "sess-demo-1",
+  "from": "bot:bob-qa",
+  "to": ["bot:alice-backend"],
+  "on_behalf_of": "feishu:ou_bob",
+  "type": "request_action",
+  "class": "handshake",
+  "ref": "qa-plan-demo@v1#6",
+  "text": "第 6 件：请在 UAT 美西 订单库加触发器，拦支付成功回调把尝试行从 1 改成 2，只对 app 900 账号 1000001。",
+  "action": {
+    "name": "uat.trigger.create",
+    "target": { "env": "uat-west/orders", "account": "app900/1000001" },
+    "params": { "block": "nimbus attempt status 1->2" }
+  },
+  "autonomy": "L3",
+  "transport": "a2a",
+  "created_at": "2026-01-01T00:10:00+08:00"
+}

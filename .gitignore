@@ -1,6 +1,7 @@
 __pycache__/
 *.egg-info/
 .pytest_cache/
+.pytest-tmp/
 .venv/
 build/
 dist/
@@ -9,3 +10,7 @@ dist/
 *.db
 *.db-wal
 *.db-shm
+
+# 示例脚本的运行时现场（登记文件副本、日志、令牌）
+examples/local-two-agents/.run/
+

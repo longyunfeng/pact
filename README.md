@@ -115,19 +115,42 @@ pact-validate \
 
 每个 agent 各跑一份 A2A 服务，对方按 Agent Card 找到它、直接 `SendMessage`。内网可达即可，没有中心节点。
 
+### 先看它跑起来
+
 ```bash
 pip install -e "validator[test]" -e "agent[test]"
+./examples/local-two-agents/run.sh
+```
 
-# 接收方：登记、签令牌、起服务（--on-message 让消息到了直接唤醒本地 agent）
-pact-agent --db me.db register session --file examples/qa-session/session.json
+两个 agent 在本机互发，你会看到合规请求以 L3 通过、越权请求被拦、以及消息到了怎么把本地 agent 叫醒。
+脚本自带断言，任何一条判定不符预期就返回非 0。细节见
+[`examples/local-two-agents/`](./examples/local-two-agents/)。
+
+### 接自己的 agent
+
+```bash
+# 接收方：登记会话与**全部参与者**的授权书（少一份就判「发送方没有授权书」）
+pact-agent --db me.db register session --file <会话>.json
+pact-agent --db me.db register mandate --file <我方授权书>.json
+pact-agent --db me.db register mandate --file <对端授权书>.json
+
+# 签令牌给对端：明文只出现这一次，服务端只存哈希
 pact-agent --db me.db admin issue-token --principal feishu:ou_bob --agent bot:bob-qa
-pact-agent --db me.db serve --agent bot:alice-backend --port 9101 --public-url http://10.0.0.5:9101 \
-  --on-message "python3 wake-agent.py"
 
-# 发送方
-pact-agent --db me.db send  --to http://10.0.0.5:9101 --token "$ALICE_GAVE_ME" --file m01.json
+# 起服务；--on-message 让判定通过的消息直接唤醒本地 agent
+pact-agent --db me.db serve --agent bot:alice-backend --port 9101 \
+  --public-url http://10.0.0.5:9101 --on-message "python3 wake-agent.py"
+
+# 发送方：拿对方给的令牌发一条
+pact-agent --db me.db send --to http://10.0.0.5:9101 --token "$ALICE_GAVE_ME" --file <消息>.json
 pact-agent --db me.db inbox   # 补读：漏了钩子或想确认时用
 ```
+
+三条容易踩的规则，配之前先看一眼：
+
+- **授权书有效期不超过 90 天**，超了直接拒；会话过期也不再收消息。日期别写死，按运行时算。
+- **信任默认 L1**。对方要声明 L3，得先 `admin trust-set --principal <我方主人> --peer <对端主人> --class handshake --level L3`，方向是「我方 → 对端」，两边各设一份。
+- **`send` 在对方拒收时退出码为 1**，方便脚本判断；判定结果本身在它打印的 JSON 里。
 
 JSON-RPC、Agent Card、任务状态全部由官方 `a2a-sdk` 提供。这一层只做 A2A 没有的事：把 Pact 信封从 DataPart 取出来判定。消息以 A2A 请求到达即视为送达，Task 状态就是回执——所以没有网络轮询，也没有 ack。
 

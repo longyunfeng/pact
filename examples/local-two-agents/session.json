@@ -1,0 +1,31 @@
+{
+  "pact": "0",
+  "id": "sess-demo-1",
+  "title": "Pact 本地双 agent 演示会话",
+  "participants": [
+    { "agent": "bot:alice-backend", "principal": "feishu:ou_alice", "mandate": "mandate-alice-demo" },
+    { "agent": "bot:bob-qa", "principal": "feishu:ou_bob", "mandate": "mandate-bob-demo" }
+  ],
+  "contracts": ["qa-plan-demo@v1"],
+  "scope": {
+    "env": ["uat-west/orders"],
+    "accounts": ["app900/1000001"],
+    "actions": [
+      { "action": "uat.trigger.create", "max_autonomy": "L3" },
+      { "action": "uat.trigger.drop", "max_autonomy": "L3" },
+      { "action": "uat.order.create", "max_autonomy": "L3" },
+      { "action": "uat.callback.send", "max_autonomy": "L3" },
+      { "action": "uat.db.read", "max_autonomy": "L3" }
+    ],
+    "ttl_minutes": 120
+  },
+  "signatures": [
+    { "principal": "feishu:ou_alice", "at": "2026-01-01T00:00:00+08:00", "proof": "feishu-approval:示例" },
+    { "principal": "feishu:ou_bob", "at": "2026-01-01T00:01:00+08:00", "proof": "feishu-approval:示例" }
+  ],
+  "cleanup": [],
+  "state": "running",
+  "created_by": "bot:bob-qa",
+  "created_at": "2026-01-01T00:00:00+08:00",
+  "expires_at": "2026-01-01T02:00:00+08:00"
+}

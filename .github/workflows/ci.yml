@@ -92,3 +92,8 @@ jobs:
           PY
 
           kill $SERVER
+
+      # 示例本身也要能跑：它自带断言，判定不符预期就会失败
+      - name: 跑一遍本地双 agent 示例
+        run: |
+          ALICE_PORT=9201 BOB_PORT=9202 ./examples/local-two-agents/run.sh
