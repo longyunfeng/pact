@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import sys
 import time
@@ -157,6 +158,16 @@ def test_hook_timeout_is_killed(tmp_path: Path) -> None:
     elapsed = time.monotonic() - started
     assert results[0]["accepted"] is True
     assert elapsed < 10, f"超时的钩子没被终止，耗时 {elapsed:.1f}s"
+    rig.store.close()
+
+
+def test_hook_output_is_echoed_to_the_log(tmp_path: Path, caplog: Any) -> None:
+    """钩子说了什么要能在 serve 的日志里看到，否则出问题无从查起。"""
+    rig = Rig(tmp_path, "import sys; sys.stdin.read(); print('干完了 m01', flush=True)")
+    with caplog.at_level(logging.INFO, logger="pact_agent.hook"):
+        results = rig.run(envelope("m01"))
+    assert results[0]["accepted"] is True
+    assert any("干完了 m01" in r.getMessage() for r in caplog.records)
     rig.store.close()
 
 

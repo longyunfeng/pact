@@ -26,6 +26,20 @@ log = logging.getLogger("pact_agent.hook")
 
 DEFAULT_TIMEOUT = 300.0
 
+# 回显钩子输出时的上限：够看清它做了什么，又不至于把日志淹掉
+ECHO_MAX_LINES = 20
+ECHO_MAX_CHARS = 2000
+
+
+def _echo(msg: dict[str, Any], out: bytes) -> None:
+    text = out.decode("utf-8", "replace").strip()
+    if not text:
+        return
+    if len(text) > ECHO_MAX_CHARS:
+        text = text[:ECHO_MAX_CHARS] + "…（已截断）"
+    for line in text.splitlines()[-ECHO_MAX_LINES:]:
+        log.info("on-message[%s] %s", msg.get("id"), line)
+
 
 class HookRunner:
     """一条串行的本地命令队列。"""
@@ -101,12 +115,15 @@ class HookRunner:
         )
         payload = json.dumps(msg, ensure_ascii=False).encode("utf-8")
         try:
-            _, err = await asyncio.wait_for(proc.communicate(payload), self.timeout)
+            out, err = await asyncio.wait_for(proc.communicate(payload), self.timeout)
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
             log.warning("on-message 超时（%s 秒）已终止：%s", self.timeout, msg.get("id"))
             return
+        # 钩子的 stdout 是它自己要说的话（做了什么、判了什么），吞掉的话运维这边
+        # 就只剩「已交给本地 agent」，出问题时无从查起。截断后按行回显。
+        _echo(msg, out)
         if proc.returncode != 0:
             detail = err.decode("utf-8", "replace").strip()[:400]
             log.warning(

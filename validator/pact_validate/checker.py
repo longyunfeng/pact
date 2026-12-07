@@ -409,7 +409,13 @@ class Checker:
         return effective, source
 
     def _trust_cap(self, msg: dict[str, Any]) -> str | None:
-        """信任记录的等级：对每个 Agent 接收方查表，取最低；未提供信任记录时不限制。"""
+        """信任记录的等级：对每个 Agent 接收方查表，取最低；未提供信任记录时不限制。
+
+        信任记录按「我方主人、对端主人、消息类别」存放（SPEC 第 8 节）：`principal`
+        是记录主人的主人，`peer` 是对端。判定一条外来消息时，我方是接收方、对端是
+        发送方，所以查表顺序是 (接收方主人, 发送方主人)——与网关在放行后写入的顺序
+        一致。写成 (发送方, 接收方) 会让接收方永远查不到自己攒下的记录。
+        """
         if self.trust is None or msg["from"].startswith("principal:"):
             return None
         sender_principal = self._principal_of(msg["from"])
@@ -417,8 +423,10 @@ class Checker:
         for recipient in msg["to"]:
             if recipient not in self.mandate_by_agent:
                 continue
-            peer_principal = self._principal_of(recipient)
-            levels.append(_trust_level(self.trust, sender_principal, peer_principal, msg["class"]))
+            recipient_principal = self._principal_of(recipient)
+            levels.append(
+                _trust_level(self.trust, recipient_principal, sender_principal, msg["class"])
+            )
         if not levels:
             return None
         return min(levels, key=AUTONOMY_RANK.__getitem__)

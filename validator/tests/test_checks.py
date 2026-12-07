@@ -142,9 +142,36 @@ def test_session_external_message_capped_at_L1(clone, case):
 
 # ---- 5. 自主度 ---------------------------------------------------------
 def test_declared_autonomy_above_trust_rejected(case):
-    case.trust = [r for r in case.trust if not (r["class"] == "handshake" and r["principal"] == "feishu:ou_bob")]
+    # 信任记录按「我方主人（接收方）、对端主人（发送方）、类别」存放，
+    # m01 是 Bob 发给 Alice 的，Alice 这边对应的组合是 (ou_alice, ou_bob, handshake)
+    case.trust = [
+        r
+        for r in case.trust
+        if not (
+            r["class"] == "handshake"
+            and r["principal"] == "feishu:ou_alice"
+            and r["peer"] == "feishu:ou_bob"
+        )
+    ]
     # m01 由 Bob 的 QA bot 发给 Alice 的后端 bot，声明 L3；缺少该组合的信任记录时默认 L1
     assert "高于有效自主度 L1" in reject_text(case.verdict("m01"))
+
+
+def test_inbound_trust_uses_local_side_records(case):
+    """单边部署：Alice 本地只存「我方 -> 对端」的记录，也要能判定 Bob 发来的 L3 消息。
+
+    这是网关的真实形态——信任记录归主人所有，不在协作方之间共享明细，
+    所以接收方库里不会出现 (对端, 我方) 这种反向记录。
+    """
+    case.trust = [
+        r
+        for r in case.trust
+        if r["principal"] == "feishu:ou_alice" and r["peer"] == "feishu:ou_bob"
+    ]
+    assert case.trust  # 夹具里确实有 Alice 自己的记录
+    v = case.verdict("m01")
+    assert v.accepted
+    assert v.effective == "L3"
 
 
 def test_declared_autonomy_above_mandate_rejected(case):
