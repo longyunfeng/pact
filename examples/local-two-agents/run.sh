@@ -14,7 +14,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 RUN="$HERE/.run"
-PY="${PYTHON:-python3}"
+
+# 解释器优先级：显式 PYTHON > 仓库自带的 .venv > PATH 里的 python3。
+# 不认 venv 的话，没激活环境的用户会拿到系统 Python，然后卡在缺依赖上。
+if [ -n "${PYTHON:-}" ]; then
+  PY="$PYTHON"
+elif [ -x "$REPO/.venv/bin/python" ]; then
+  PY="$REPO/.venv/bin/python"
+else
+  PY="python3"
+fi
+
 ALICE_PORT="${ALICE_PORT:-9101}"
 BOB_PORT="${BOB_PORT:-9102}"
 
@@ -28,11 +38,12 @@ say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 # ----------------------------------------------------------------------
 # 0. 前置检查
 # ----------------------------------------------------------------------
-# 导入口会把 jsonschema、a2a-sdk 一起拉进来，缺依赖能在这里就发现
-"$PY" -c 'import pact_agent.cli' 2>/dev/null || {
-  echo "找不到 pact_agent 或其依赖（jsonschema / a2a-sdk）。先在仓库根目录执行："
+# 连 a2a_server 一起导入：serve 才会用到它，缺了要到起服务时才炸，
+# 报出来却是「端口没起来」，看不出是依赖问题。
+"$PY" -c 'import pact_agent.cli, pact_agent.a2a_server' 2>/dev/null || {
+  echo "用 $PY 找不到 pact_agent 或其依赖（jsonschema / a2a-sdk）。先在仓库根目录执行："
   echo "  pip install -e \"validator[test]\" -e \"agent[test]\""
-  echo "如果依赖装在虚拟环境里，用 PYTHON=/path/to/venv/bin/python ./run.sh"
+  echo "依赖装在别处的话，用 PYTHON=/path/to/venv/bin/python ./run.sh"
   exit 1
 }
 
