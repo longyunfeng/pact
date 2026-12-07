@@ -35,18 +35,24 @@ log = logging.getLogger("pact_agent")
 # 公共
 # ----------------------------------------------------------------------
 def resolve_schemas(explicit: str | None) -> Path:
-    """找 schemas 目录：显式参数 > PACT_SCHEMAS > 当前目录 > 上一级。"""
+    """找 schemas 目录：显式参数 > PACT_SCHEMAS > 当前目录及上两级 > 源码树。
+
+    最后那个候选是给 `pip install -e` 装完之后用的：装了包的人在**自己的项目目录**
+    里跑 `serve`，当前目录下当然没有 schemas，得靠包所在位置反推回仓库根。
+    没有它，README 里「装完就能用」这句话只在自己 clone 的目录里成立。
+    """
     candidates = []
     if explicit:
         candidates.append(Path(explicit))
     if os.environ.get("PACT_SCHEMAS"):
         candidates.append(Path(os.environ["PACT_SCHEMAS"]))
     candidates += [Path("schemas"), Path("../schemas"), Path("../../schemas")]
+    candidates.append(Path(__file__).resolve().parents[2] / "schemas")
     for path in candidates:
         if (path / "message.schema.json").is_file():
             return path
     raise SystemExit(
-        "找不到 schemas 目录。用 --schemas 指定，或在仓库根目录执行，或设置 PACT_SCHEMAS。"
+        "找不到 schemas 目录。用 --schemas 指定，或设置 PACT_SCHEMAS 指向仓库里的 schemas/。"
     )
 
 

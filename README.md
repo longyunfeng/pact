@@ -32,7 +32,10 @@ A2A 让两个 Agent 能对话，MCP 让 Agent 能干活。但「对方 bot 说�
 
 ## 30 秒跑一遍
 
+需要 Python 3.10+。建议在虚拟环境里装，避免污染系统环境。
+
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e "validator[test]"
 pact-validate \
   --session examples/qa-session/session.json \
@@ -118,6 +121,7 @@ pact-validate \
 ### 先看它跑起来
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate   # 已经建过就跳过
 pip install -e "validator[test]" -e "agent[test]"
 ./examples/local-two-agents/run.sh
 ```
@@ -125,6 +129,8 @@ pip install -e "validator[test]" -e "agent[test]"
 两个 agent 在本机互发，你会看到合规请求以 L3 通过、越权请求被拦、以及消息到了怎么把本地 agent 叫醒。
 脚本自带断言，任何一条判定不符预期就返回非 0。细节见
 [`examples/local-two-agents/`](./examples/local-two-agents/)。
+
+装完 `pact-agent` 之后可以在任意目录用，不必站在仓库根——schema 会从包的位置自己找回去。
 
 ### 接自己的 agent
 
